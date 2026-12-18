@@ -251,30 +251,38 @@ class KWC_Public {
 	private function create_intent( array $data ): ?string {
 		global $wpdb;
 
-		$table_name = $wpdb->prefix . 'kwc_intents';
-		$created_at = gmdate( 'Y-m-d H:i:s' );
-		$expires_at = gmdate( 'Y-m-d H:i:s', time() + ( 7 * DAY_IN_SECONDS ) );
+		$table_name  = $wpdb->prefix . 'kwc_intents';
+		$created_at  = gmdate( 'Y-m-d H:i:s' );
+		$expires_at  = gmdate( 'Y-m-d H:i:s', time() + ( 7 * DAY_IN_SECONDS ) );
+		$attribution = KWC_Activator::schema_ready() ? KWC_Attribution::snapshot() : array();
 
 		for ( $attempt = 0; $attempt < 10; $attempt++ ) {
 			$token  = self::generate_token();
-			$result = $wpdb->insert(
-				$table_name,
-				array(
-					'token'         => $token,
-					'source'        => $data['source'],
-					'source_url'    => $data['source_url'],
-					'gclid'         => $data['gclid'],
-					'gbraid'        => $data['gbraid'],
-					'wbraid'        => $data['wbraid'],
-					'ga_client_id'  => $data['ga_client_id'],
-					'ga_session_id' => $data['ga_session_id'],
-					'status'        => 'pending',
-					'created_at'    => $created_at,
-					'expires_at'    => $expires_at,
-					'ga4_status'    => 'pending',
-				),
-				array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
+			$values = array(
+				'token'         => $token,
+				'source'        => $data['source'],
+				'source_url'    => $data['source_url'],
+				'gclid'         => $data['gclid'],
+				'gbraid'        => $data['gbraid'],
+				'wbraid'        => $data['wbraid'],
+				'ga_client_id'  => $data['ga_client_id'],
+				'ga_session_id' => $data['ga_session_id'],
+				'status'        => 'pending',
+				'created_at'    => $created_at,
+				'expires_at'    => $expires_at,
+				'ga4_status'    => 'pending',
 			);
+			$previous_suppression = $wpdb->suppress_errors();
+			try {
+				$record = array_merge( $values, $attribution );
+				$result = $wpdb->insert( $table_name, $record, array_fill( 0, count( $record ), '%s' ) );
+				if ( false === $result && $attribution ) {
+					// Extra attribution must not prevent the original intent from being registered.
+					$result = $wpdb->insert( $table_name, $values, array_fill( 0, count( $values ), '%s' ) );
+				}
+			} finally {
+				$wpdb->suppress_errors( $previous_suppression );
+			}
 
 			if ( 1 === $result ) {
 				return $token;
