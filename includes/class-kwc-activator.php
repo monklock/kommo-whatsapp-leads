@@ -7,6 +7,17 @@ defined( 'ABSPATH' ) || exit;
 
 class KWC_Activator {
 
+	private const NEW_COLUMNS = array(
+		'landing_path'   => 'text NULL',
+		'entry_referrer' => 'text NULL',
+		'first_campaign' => 'text NULL',
+		'last_campaign'  => 'text NULL',
+		'device_type'    => 'varchar(20) NULL',
+		'browser'        => 'varchar(64) NULL',
+		'os'             => 'varchar(64) NULL',
+		'lead_quality'   => 'varchar(16) NULL',
+	);
+
 	/**
 	 * Activate the plugin.
 	 *
@@ -29,7 +40,34 @@ class KWC_Activator {
 	}
 
 	/**
-	 * Create or update the intents table.
+	 * Check whether the additive migration has completed.
+	 *
+	 * @return bool
+	 */
+	public static function schema_ready(): bool {
+		return KWC_DB_VERSION === get_option( 'kwc_db_version' );
+	}
+
+	/**
+	 * Inform administrators when the new columns are unavailable.
+	 *
+	 * @return void
+	 */
+	public static function migration_notice(): void {
+		if ( self::schema_ready() || ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'manage_woocommerce' ) ) ) {
+			return;
+		}
+
+		$message = get_option( 'kwc_db_upgrade_error', '' );
+		echo '<div class="notice notice-error"><p>' . esc_html__( 'Kommo WhatsApp Leads: не удалось расширить таблицу. Доступны прежние данные. Обновление будет повторено.', 'kommo-whatsapp-conversions' ) . '</p>';
+		if ( is_string( $message ) && '' !== $message ) {
+			echo '<p>' . esc_html( $message ) . '</p>';
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * Create a new table or add only missing columns to an existing table.
 	 *
 	 * @return void
 	 */
@@ -38,7 +76,7 @@ class KWC_Activator {
 
 		$table_name      = $wpdb->prefix . 'kwc_intents';
 		$charset_collate = $wpdb->get_charset_collate();
-		$sql             = "CREATE TABLE {$table_name} (
+		$sql             = "CREATE TABLE IF NOT EXISTS {$table_name} (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			token varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
 			source varchar(32) NOT NULL,
@@ -57,6 +95,14 @@ class KWC_Activator {
 			converted_at datetime NULL,
 			ga4_status varchar(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'pending',
 			ga4_sent_at datetime NULL,
+			landing_path text NULL,
+			entry_referrer text NULL,
+			first_campaign text NULL,
+			last_campaign text NULL,
+			device_type varchar(20) NULL,
+			browser varchar(64) NULL,
+			os varchar(64) NULL,
+			lead_quality varchar(16) NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY token (token),
 			UNIQUE KEY provider_message_id (provider_message_id),
@@ -67,9 +113,61 @@ class KWC_Activator {
 			KEY ga4_status (ga4_status)
 		) {$charset_collate};";
 
-		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-		dbDelta( $sql );
-		update_option( 'kwc_db_version', KWC_DB_VERSION, false );
+		// Suppress database output to keep redirects and REST responses intact.
+		$previous_suppression = $wpdb->suppress_errors();
+		try {
+			$existing_table = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
+			if ( '' !== $wpdb->last_error ) {
+				self::record_error( $wpdb->last_error );
+				return;
+			}
+
+			if ( $table_name !== $existing_table && false === $wpdb->query( $sql ) ) {
+				self::record_error( $wpdb->last_error );
+				return;
+			}
+
+			$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$table_name}" );
+			if ( ! is_array( $columns ) || ! $columns || '' !== $wpdb->last_error ) {
+				self::record_error( $wpdb->last_error );
+				return;
+			}
+
+			$additions = array();
+			foreach ( self::NEW_COLUMNS as $column => $definition ) {
+				if ( ! in_array( $column, $columns, true ) ) {
+					$additions[] = "ADD COLUMN {$column} {$definition}";
+				}
+			}
+
+			$error = '';
+			if ( $additions ) {
+				$wpdb->query( "ALTER TABLE {$table_name} " . implode( ', ', $additions ) );
+				$error   = $wpdb->last_error;
+				$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$table_name}" );
+			}
+
+			// The schema check also handles another request completing the migration.
+			if ( '' !== $wpdb->last_error || array_diff( array_keys( self::NEW_COLUMNS ), $columns ) ) {
+				self::record_error( $error ?: $wpdb->last_error );
+				return;
+			}
+
+			update_option( 'kwc_db_version', KWC_DB_VERSION, false );
+			delete_option( 'kwc_db_upgrade_error' );
+		} finally {
+			$wpdb->suppress_errors( $previous_suppression );
+		}
+	}
+
+	/**
+	 * Retain a diagnostic without advancing the schema version.
+	 *
+	 * @param string $message SQL diagnostic.
+	 * @return void
+	 */
+	private static function record_error( string $message ): void {
+		update_option( 'kwc_db_upgrade_error', sanitize_text_field( $message ), false );
 	}
 
 	/**
