@@ -80,6 +80,15 @@
 .kwc-report .kwc-primary:hover, .kwc-report .kwc-primary:focus-visible { background: #1264c4; border-color: #1264c4; color: white; }
 .kwc-report .kwc-secondary { background: #fff; color: #315477; border-color: #d6deea; }
 .kwc-report .kwc-export { background: #eff8f2; color: #17794d; border-color: #b7dfc8; font-weight: 600; }
+.kwc-list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.kwc-report .kwc-danger { background: #fff4f5; color: #b42337; border-color: #f0ccd1; font-weight: 600; }
+.kwc-report .kwc-danger:not(:disabled):hover { background: #ffe4e8; color: #991b2d; border-color: #e4a4b0; }
+.kwc-report .kwc-danger:disabled { opacity: .48; cursor: default; }
+.kwc-report .kwc-delete-row { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; color: #b42337; border: 0; border-radius: 6px; background: transparent; cursor: pointer; }
+.kwc-report .kwc-delete-row:hover { background: #ffe4e8; }
+.kwc-select-cell { width: 1%; }
+.kwc-report .kwc-select-cell input[type=checkbox] { margin: 0; cursor: pointer; }
+.kwc-id-cell { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .kwc-report .notice { margin: 0 0 16px; }
 .kwc-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .kwc-metric {

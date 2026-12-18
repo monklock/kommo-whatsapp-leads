@@ -159,13 +159,36 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 				<h2><?php esc_html_e( 'Обращения', 'kommo-whatsapp-conversions' ); ?></h2>
 				<p class="kwc-muted"><?php echo esc_html( sprintf( __( 'Найдено: %s', 'kommo-whatsapp-conversions' ), number_format_i18n( $total ) ) ); ?> · <?php esc_html_e( 'Время Буэнос-Айреса', 'kommo-whatsapp-conversions' ); ?></p>
 			</div>
-			<a class="button kwc-export" href="<?php echo esc_url( $csv_url ); ?>"><span class="dashicons dashicons-download" aria-hidden="true"></span><?php esc_html_e( 'CSV', 'kommo-whatsapp-conversions' ); ?></a>
+			<div class="kwc-list-tools">
+				<form id="kwc-delete-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"
+					data-confirm-single="<?php esc_attr_e( 'Удалить запись ID %s? Действие необратимо. Уже отправленные события GA4 сохранятся.', 'kommo-whatsapp-conversions' ); ?>"
+					data-confirm-bulk="<?php esc_attr_e( 'Удалить выбранные записи (%d)? Действие необратимо. Уже отправленные события GA4 сохранятся.', 'kommo-whatsapp-conversions' ); ?>">
+					<input type="hidden" name="action" value="kwc_delete_leads">
+					<input type="hidden" name="delete_confirmed" value="0">
+					<input type="hidden" name="code" value="<?php echo esc_attr( $code_query ); ?>">
+					<?php foreach ( $filter_args as $name => $value ) : ?>
+						<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( (string) $value ); ?>">
+					<?php endforeach; ?>
+					<?php wp_nonce_field( 'kwc_delete_leads' ); ?>
+					<button class="button kwc-danger" id="kwc-delete-selected" type="submit" name="delete_selected" value="1" disabled>
+						<span class="dashicons dashicons-trash" aria-hidden="true"></span><?php esc_html_e( 'Удалить выбранные', 'kommo-whatsapp-conversions' ); ?> <span id="kwc-selected-count" aria-live="polite">(0)</span>
+					</button>
+				</form>
+				<a class="button kwc-export" href="<?php echo esc_url( $csv_url ); ?>"><span class="dashicons dashicons-download" aria-hidden="true"></span><?php esc_html_e( 'CSV', 'kommo-whatsapp-conversions' ); ?></a>
+			</div>
 		</div>
+		<?php if ( 'deleted' === ( $delete_notice ?? '' ) ) : ?>
+			<p class="kwc-search-message kwc-search-message--success" role="status"><?php echo esc_html( sprintf( __( 'Удалено записей — %d.', 'kommo-whatsapp-conversions' ), $deleted_count ) ); ?></p>
+		<?php elseif ( in_array( $delete_notice ?? '', array( 'invalid', 'error' ), true ) ) : ?>
+			<p class="kwc-search-message kwc-search-message--error" role="alert"><?php echo esc_html( 'error' === $delete_notice ? __( 'Не удалось удалить записи.', 'kommo-whatsapp-conversions' ) : __( 'Удаление требует подтверждения и выбора записей.', 'kommo-whatsapp-conversions' ) ); ?></p>
+		<?php endif; ?>
 		<div class="kwc-table-scroll" tabindex="0" role="region" aria-label="<?php esc_attr_e( 'Таблица обращений', 'kommo-whatsapp-conversions' ); ?>">
 			<table class="kwc-table">
 				<thead><tr>
+					<th scope="col" class="kwc-select-cell"><input id="kwc-select-all" type="checkbox" aria-label="<?php esc_attr_e( 'Выбрать все записи на странице', 'kommo-whatsapp-conversions' ); ?>" <?php disabled( empty( $leads ) ); ?>></th>
 					<?php
 					$headings = array(
+						'id'             => 'ID',
 						'code'           => __( 'Код', 'kommo-whatsapp-conversions' ),
 						'created_at'     => __( 'Дата клика', 'kommo-whatsapp-conversions' ),
 						'converted_at'   => __( 'Конверсия', 'kommo-whatsapp-conversions' ),
@@ -195,11 +218,14 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 							</th>
 						<?php endif; ?>
 					<?php endforeach; ?>
+					<th scope="col"><?php esc_html_e( 'Действия', 'kommo-whatsapp-conversions' ); ?></th>
 				</tr></thead>
 				<tbody>
-					<?php if ( empty( $leads ) ) : ?><tr><td colspan="10" class="kwc-empty"><?php esc_html_e( 'Нет обращений за выбранный период.', 'kommo-whatsapp-conversions' ); ?></td></tr><?php endif; ?>
+					<?php if ( empty( $leads ) ) : ?><tr><td colspan="13" class="kwc-empty"><?php esc_html_e( 'Нет обращений за выбранный период.', 'kommo-whatsapp-conversions' ); ?></td></tr><?php endif; ?>
 					<?php foreach ( $leads as $lead ) : ?>
 						<tr>
+							<td class="kwc-select-cell"><input type="checkbox" name="delete_ids[]" value="<?php echo esc_attr( (string) $lead['id'] ); ?>" form="kwc-delete-form" aria-label="<?php echo esc_attr( sprintf( __( 'Выбрать запись ID %s', 'kommo-whatsapp-conversions' ), $lead['id'] ) ); ?>"></td>
+							<td class="kwc-id-cell"><?php echo esc_html( (string) $lead['id'] ); ?></td>
 							<td><a class="kwc-code-link" href="<?php echo esc_url( add_query_arg( 'code', $lead['code'], $list_url ) ); ?>"><?php echo esc_html( $lead['code'] ); ?></a></td>
 							<td class="kwc-date-cell"><?php $copy( (string) $lead['created_at_display'], __( 'дату клика', 'kommo-whatsapp-conversions' ) ); ?></td>
 							<td class="kwc-date-cell"><?php if ( ! empty( $lead['converted_at_display'] ) ) : ?><span class="kwc-conversion-date"><?php $copy( $lead['converted_at_display'], __( 'дату конверсии', 'kommo-whatsapp-conversions' ) ); ?></span><?php else : ?><span class="kwc-muted">—</span><?php endif; ?></td>
@@ -222,6 +248,7 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 							<td><?php echo esc_html( $lead['channel_origin'] ?: '—' ); ?></td>
 							<td><?php $badge( $lead['ga4_display_status'], $ga4_labels ); ?></td>
 							<td><?php $badge( $lead['quality'], $quality_labels ); ?></td>
+							<td><button class="button-link kwc-delete-row" type="submit" form="kwc-delete-form" name="delete_id" value="<?php echo esc_attr( (string) $lead['id'] ); ?>" title="<?php esc_attr_e( 'Удалить запись', 'kommo-whatsapp-conversions' ); ?>" aria-label="<?php echo esc_attr( sprintf( __( 'Удалить запись ID %s', 'kommo-whatsapp-conversions' ), $lead['id'] ) ); ?>"><span class="dashicons dashicons-trash" aria-hidden="true"></span></button></td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>

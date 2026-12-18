@@ -193,6 +193,55 @@
     root.addEventListener('resize', redraw);
   }
 
+  /**
+   * Confirm single-row or selected-page removal before submitting an admin POST.
+   * @param {Document} documentObject Admin document.
+   */
+  function initializeDeletion(documentObject) {
+    const form = documentObject.getElementById('kwc-delete-form');
+    if (!form) {
+      return;
+    }
+
+    const selectAll = documentObject.getElementById('kwc-select-all');
+    const bulkButton = documentObject.getElementById('kwc-delete-selected');
+    const countLabel = documentObject.getElementById('kwc-selected-count');
+    const checkboxes = [...documentObject.querySelectorAll('input[name="delete_ids[]"][form="kwc-delete-form"]')];
+    const selectedCount = () => checkboxes.filter(checkbox => checkbox.checked).length;
+
+    function updateSelection() {
+      const count = selectedCount();
+      bulkButton.disabled = count === 0;
+      countLabel.textContent = '(' + count + ')';
+      selectAll.checked = count > 0 && count === checkboxes.length;
+      selectAll.indeterminate = count > 0 && count < checkboxes.length;
+    }
+
+    selectAll.addEventListener('change', () => {
+      checkboxes.forEach(checkbox => { checkbox.checked = selectAll.checked; });
+      updateSelection();
+    });
+    checkboxes.forEach(checkbox => checkbox.addEventListener('change', updateSelection));
+    form.addEventListener('submit', event => {
+      const submitter = event.submitter;
+      const confirmation = form.elements.namedItem('delete_confirmed');
+      confirmation.value = '0';
+      let message = '';
+      if (submitter && submitter.name === 'delete_id') {
+        message = form.dataset.confirmSingle.replace('%s', submitter.value);
+      } else if (submitter && submitter.name === 'delete_selected' && selectedCount() > 0) {
+        message = form.dataset.confirmBulk.replace('%d', String(selectedCount()));
+      }
+
+      if (!message || !root.confirm(message)) {
+        event.preventDefault();
+        return;
+      }
+      confirmation.value = '1';
+    });
+    updateSelection();
+  }
+
   const api = { copyValue, initialize };
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -206,5 +255,6 @@
       root.setTimeout.bind(root)
     );
     initializeCharts(root.document);
+    initializeDeletion(root.document);
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

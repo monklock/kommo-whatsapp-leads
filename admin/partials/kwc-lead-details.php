@@ -49,7 +49,7 @@ $campaign_fields = array(
 <article class="kwc-detail" aria-labelledby="kwc-detail-title">
 	<div class="kwc-detail-header">
 		<div>
-			<p class="kwc-muted"><?php esc_html_e( 'Обращение по коду', 'kommo-whatsapp-conversions' ); ?></p>
+			<p class="kwc-muted"><?php echo esc_html( sprintf( __( 'Обращение по коду · ID %s', 'kommo-whatsapp-conversions' ), $lead['id'] ) ); ?></p>
 			<h3 id="kwc-detail-title"><?php $copy( $lead['code'], __( 'код обращения', 'kommo-whatsapp-conversions' ) ); ?></h3>
 			<div class="kwc-detail-badges">
 				<?php $badge( $lead['status'], $status_labels ); ?>
@@ -78,6 +78,7 @@ $campaign_fields = array(
 				<button class="button button-primary kwc-primary" type="submit"><?php esc_html_e( 'Сохранить', 'kommo-whatsapp-conversions' ); ?></button>
 			</form>
 		<?php endif; ?>
+		<button class="button kwc-danger" type="submit" form="kwc-delete-form" name="delete_id" value="<?php echo esc_attr( (string) $lead['id'] ); ?>"><span class="dashicons dashicons-trash" aria-hidden="true"></span><?php esc_html_e( 'Удалить запись', 'kommo-whatsapp-conversions' ); ?></button>
 	</div>
 	<div class="kwc-detail-grid">
 		<?php foreach ( array( __( 'Данные клика', 'kommo-whatsapp-conversions' ) => $fields, __( 'Рекламные идентификаторы и отправка', 'kommo-whatsapp-conversions' ) => $tracking ) as $heading => $group ) : ?>
