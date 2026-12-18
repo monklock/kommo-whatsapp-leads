@@ -155,5 +155,6 @@ class KWC {
 		$this->loader->add_action( 'admin_menu', $admin, 'add_menu' );
 		$this->loader->add_action( 'admin_post_kwc_export_csv', $admin, 'export_csv' );
 		$this->loader->add_action( 'admin_post_kwc_update_quality', $admin, 'update_quality' );
+		$this->loader->add_action( 'admin_post_kwc_delete_leads', $admin, 'delete_leads' );
 	}
 }

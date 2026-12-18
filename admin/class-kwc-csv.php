@@ -8,6 +8,7 @@ defined( 'ABSPATH' ) || exit;
 class KWC_CSV {
 
 	private const FIELDS = array(
+		'id'                   => 'ID',
 		'code'                 => 'Code',
 		'created_at_display'   => 'Clicked (Buenos Aires)',
 		'converted_at_display' => 'Converted (Buenos Aires)',

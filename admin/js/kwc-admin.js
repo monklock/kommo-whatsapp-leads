@@ -133,29 +133,44 @@
       context.globalAlpha = 0.6;
       values.forEach((value, index) => {
         const y = yFor(value);
-        context.fillRect(index * step + step * 0.2, y, step * 0.6, bottom - y);
+        const x = index * step + step * 0.2;
+        const barWidth = step * 0.6;
+        const barHeight = bottom - y;
+        if (typeof context.roundRect === 'function' && barHeight > 0) {
+          context.beginPath();
+          context.roundRect(x, y, barWidth, barHeight, [Math.min(2, barWidth / 2, barHeight / 2), Math.min(2, barWidth / 2, barHeight / 2), 0, 0]);
+          context.fill();
+        } else {
+          context.fillRect(x, y, barWidth, barHeight);
+        }
       });
       return;
     }
 
     context.beginPath();
-    values.forEach((value, index) => {
-      const x = values.length === 1 ? 1 : 1 + index * (width - 2) / (values.length - 1);
-      const y = yFor(value);
-      if (index === 0) {
-        context.moveTo(x, y);
-      } else {
-        context.lineTo(x, y);
-      }
-      if (values.length === 1) {
-        context.lineTo(width - 1, y);
-      }
-    });
+    const points = values.map((value, index) => ({
+      x: values.length === 1 ? 1 : 1 + index * (width - 2) / (values.length - 1),
+      y: yFor(value)
+    }));
+    context.moveTo(points[0].x, points[0].y);
+    for (let index = 1; index < points.length; index += 1) {
+      const previous = points[index - 1];
+      const current = points[index];
+      const middle = (previous.x + current.x) / 2;
+      context.bezierCurveTo(middle, previous.y, middle, current.y, current.x, current.y);
+    }
+    if (points.length === 1) {
+      context.lineTo(width - 1, points[0].y);
+    }
     context.stroke();
     context.lineTo(width - 1, bottom);
     context.lineTo(1, bottom);
     context.closePath();
-    context.globalAlpha = 0.09;
+    const fill = context.createLinearGradient(0, top, 0, bottom);
+    fill.addColorStop(0, color);
+    fill.addColorStop(1, color.startsWith('rgb(') ? color.replace(/^rgb\((.*)\)$/, 'rgba($1, 0)') : 'transparent');
+    context.fillStyle = fill;
+    context.globalAlpha = 0.17;
     context.fill();
   }
 
@@ -178,6 +193,55 @@
     root.addEventListener('resize', redraw);
   }
 
+  /**
+   * Confirm single-row or selected-page removal before submitting an admin POST.
+   * @param {Document} documentObject Admin document.
+   */
+  function initializeDeletion(documentObject) {
+    const form = documentObject.getElementById('kwc-delete-form');
+    if (!form) {
+      return;
+    }
+
+    const selectAll = documentObject.getElementById('kwc-select-all');
+    const bulkButton = documentObject.getElementById('kwc-delete-selected');
+    const countLabel = documentObject.getElementById('kwc-selected-count');
+    const checkboxes = [...documentObject.querySelectorAll('input[name="delete_ids[]"][form="kwc-delete-form"]')];
+    const selectedCount = () => checkboxes.filter(checkbox => checkbox.checked).length;
+
+    function updateSelection() {
+      const count = selectedCount();
+      bulkButton.disabled = count === 0;
+      countLabel.textContent = '(' + count + ')';
+      selectAll.checked = count > 0 && count === checkboxes.length;
+      selectAll.indeterminate = count > 0 && count < checkboxes.length;
+    }
+
+    selectAll.addEventListener('change', () => {
+      checkboxes.forEach(checkbox => { checkbox.checked = selectAll.checked; });
+      updateSelection();
+    });
+    checkboxes.forEach(checkbox => checkbox.addEventListener('change', updateSelection));
+    form.addEventListener('submit', event => {
+      const submitter = event.submitter;
+      const confirmation = form.elements.namedItem('delete_confirmed');
+      confirmation.value = '0';
+      let message = '';
+      if (submitter && submitter.name === 'delete_id') {
+        message = form.dataset.confirmSingle.replace('%s', submitter.value);
+      } else if (submitter && submitter.name === 'delete_selected' && selectedCount() > 0) {
+        message = form.dataset.confirmBulk.replace('%d', String(selectedCount()));
+      }
+
+      if (!message || !root.confirm(message)) {
+        event.preventDefault();
+        return;
+      }
+      confirmation.value = '1';
+    });
+    updateSelection();
+  }
+
   const api = { copyValue, initialize };
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -191,5 +255,6 @@
       root.setTimeout.bind(root)
     );
     initializeCharts(root.document);
+    initializeDeletion(root.document);
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
