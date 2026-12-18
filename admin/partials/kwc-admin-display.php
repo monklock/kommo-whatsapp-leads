@@ -32,11 +32,11 @@ $empty_label = __( 'Нет данных', 'kommo-whatsapp-conversions' );
 $list_url = add_query_arg( $filter_args, $base_url );
 $cards = array(
 	array( 'intents', __( 'Клики в WhatsApp', 'kommo-whatsapp-conversions' ), 'whatsapp', 'green' ),
-	array( 'converted', __( 'Подтверждённые диалоги', 'kommo-whatsapp-conversions' ), 'admin-comments', 'blue' ),
-	array( 'unique_senders', __( 'Уникальные отправители', 'kommo-whatsapp-conversions' ), 'groups', 'purple' ),
-	array( 'conversion_rate', __( 'Конверсия', 'kommo-whatsapp-conversions' ), 'chart-bar', 'orange' ),
-	array( 'ga4_sent', __( 'События в GA4', 'kommo-whatsapp-conversions' ), 'email-alt', 'sky' ),
-	array( 'ga4_failed', __( 'Ошибки GA4', 'kommo-whatsapp-conversions' ), 'warning', 'red' ),
+	array( 'converted', __( 'Подтверждённые диалоги', 'kommo-whatsapp-conversions' ), 'kommo', 'blue' ),
+	array( 'unique_senders', __( 'Уникальные отправители', 'kommo-whatsapp-conversions' ), 'senders', 'purple' ),
+	array( 'conversion_rate', __( 'Конверсия', 'kommo-whatsapp-conversions' ), 'conversion', 'orange' ),
+	array( 'ga4_sent', __( 'События в GA4', 'kommo-whatsapp-conversions' ), 'ga4', 'sky' ),
+	array( 'ga4_failed', __( 'Ошибки GA4', 'kommo-whatsapp-conversions' ), 'error', 'red' ),
 );
 
 /**
@@ -60,10 +60,11 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 };
 ?>
 <div class="wrap kwc-report">
+	<?php require KWC_PLUGIN_DIR . 'admin/partials/kwc-admin-icons.php'; ?>
 	<h1 class="screen-reader-text">Kommo WhatsApp Leads</h1>
 	<header class="kwc-header">
 		<div class="kwc-brand">
-			<div class="kwc-brand-icon"><span class="dashicons dashicons-whatsapp" aria-hidden="true"></span></div>
+			<div class="kwc-brand-icon"><svg class="kwc-icon" aria-hidden="true" focusable="false"><use href="#kwc-icon-whatsapp"/></svg></div>
 			<div>
 				<div class="kwc-title">Kommo WhatsApp Leads</div>
 				<p><?php esc_html_e( 'Отслеживание лидов с WhatsApp в Kommo и Google Analytics 4', 'kommo-whatsapp-conversions' ); ?></p>
@@ -76,7 +77,7 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 	<section class="kwc-metrics" aria-label="<?php esc_attr_e( 'Показатели за выбранный период', 'kommo-whatsapp-conversions' ); ?>">
 		<?php foreach ( $cards as list( $key, $label, $icon, $color ) ) : ?>
 			<article class="kwc-metric kwc-tone--<?php echo esc_attr( $color ); ?>">
-				<div class="kwc-metric-icon"><span class="dashicons dashicons-<?php echo esc_attr( $icon ); ?>" aria-hidden="true"></span></div>
+				<div class="kwc-metric-icon"><svg class="kwc-icon" aria-hidden="true" focusable="false"><use href="#kwc-icon-<?php echo esc_attr( $icon ); ?>"/></svg></div>
 				<div class="kwc-metric-content">
 					<strong class="kwc-metric-number"><?php echo esc_html( number_format_i18n( $metrics[$key] ?? 0, 'conversion_rate' === $key ? 2 : 0 ) ); ?><?php echo 'conversion_rate' === $key ? '%' : ''; ?></strong>
 					<div class="kwc-metric-label"><?php echo esc_html( $label ); ?></div>
