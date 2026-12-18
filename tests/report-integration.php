@@ -51,6 +51,13 @@ function wp_next_scheduled( $hook, $args ) { return false; }
 function wp_schedule_single_event( $time, $hook, $args, $wp_error ) { global $jobs; $jobs[] = $args[0]; return true; }
 function wp_remote_post( $url, $args ) { global $ga_payloads; $ga_payloads[] = json_decode( $args['body'], true ); return array( 'response' => array( 'code' => 204 ) ); }
 function wp_remote_retrieve_response_code( $response ) { return $response['response']['code']; }
+function current_user_can( $capability ) { global $test_can_manage; return $test_can_manage; }
+function check_admin_referer( $action ) { if ( 'valid-' . $action !== ( $_POST['_wpnonce'] ?? '' ) ) { throw new RuntimeException( 'Invalid nonce.' ); } }
+function esc_html__( $value, $domain = '' ) { return $value; }
+function admin_url( $path ) { return 'https://fixture.local/wp-admin/' . $path; }
+function wp_safe_redirect( $url ) { throw new KWC_Test_Redirect( $url ); }
+
+class KWC_Test_Redirect extends RuntimeException {}
 
 /** Test stand-in for an incoming REST delivery. */
 class WP_REST_Request {
@@ -72,6 +79,7 @@ function check( bool $condition, string $message ): void {
 require dirname( __DIR__ ) . '/includes/class-kwc-activator.php';
 require dirname( __DIR__ ) . '/admin/class-kwc-report.php';
 require dirname( __DIR__ ) . '/admin/class-kwc-csv.php';
+require dirname( __DIR__ ) . '/admin/class-kwc-admin.php';
 require dirname( __DIR__ ) . '/public/class-kwc-public.php';
 require dirname( __DIR__ ) . '/includes/class-kwc-kommo-webhook.php';
 require dirname( __DIR__ ) . '/includes/class-kwc-ga4.php';
@@ -112,6 +120,8 @@ try {
 	$columns = implode( ', ', array_keys( $before[0] ) );
 	$legacy = new KWC_Report( array( 'quality' => 'qualified' ) );
 	check( $legacy->page()['total'] === 57 && $legacy->search( '00000000' )['lead']['gclid'] === 'Full-GCLID-0', 'Report fallback failed before schema upgrade.' );
+	$legacy_sort = new KWC_Report( array( 'sort' => 'lead_quality', 'direction' => 'asc' ) );
+	check( $legacy_sort->page()['leads'][0]['quality'] === 'unchecked', 'Quality sorting failed on legacy schema.' );
 	$index_names = array_unique( array_column( $wpdb->get_results( "SHOW INDEX FROM {$table}", ARRAY_A ), 'Key_name' ) );
 	KWC_Activator::maybe_upgrade();
 	check( KWC_Activator::schema_ready(), 'Migration did not complete.' );
@@ -144,6 +154,7 @@ try {
 	while ( ( $row = fgetcsv( $stream, 0, ',', '"', '' ) ) !== false ) { $rows[] = $row; }
 	fclose( $stream );
 	check( count( $rows ) === 56 && in_array( 'Full-GCLID-55', $rows[1], true ), 'CSV row count or full GCLID incorrect.' );
+	check( $rows[0][0] === 'ID' && $rows[1][0] === (string) $page['leads'][0]['id'], 'CSV record ID missing.' );
 	$jobs = $ga_payloads = array();
 	$ga = new KWC_GA4();
 	add_action( 'kwc_intent_converted', array( $ga, 'schedule_event' ), 10, 2 );
@@ -165,6 +176,100 @@ try {
 	$ga->send_event( $jobs[0] );
 	check( count( $ga_payloads ) === 1 && $ga_payloads[0]['events'][0]['name'] === 'kommo_whatsapp_lead' && $ga_payloads[0]['events'][0]['params']['source_path'] === '/test/', 'GA4 event changed.' );
 	check( $report->search( 'NEWTEST1' )['lead']['ga4_status'] === 'sent', 'GA4 delivery state failed.' );
+	// Exercise every sort across both the page size and export batch size.
+	for ( $i = 0; $i < 520; $i++ ) {
+		$status = array( 'converted', 'pending', 'expired' )[ $i % 3 ];
+		$confirmed = 'converted' === $status;
+		check( false !== $wpdb->insert( $table, array(
+			'token' => 'KWC-S' . str_pad( (string) $i, 7, '0', STR_PAD_LEFT ),
+			'source' => 'footer', 'status' => $status, 'created_at' => '2026-09-30 04:00:00', 'expires_at' => '2026-10-07 04:00:00',
+			'converted_at' => $confirmed ? '2026-09-30 04:' . str_pad( (string) ( $i % 5 ), 2, '0', STR_PAD_LEFT ) . ':00' : null,
+			'channel_origin' => array( 'waba', 'whatsapp', null )[ $i % 3 ],
+			'ga4_status' => array( 'sent', 'pending', 'failed', 'skipped' )[ $i % 4 ],
+			'lead_quality' => $confirmed ? array( 'qualified', 'irrelevant', null )[ intdiv( $i, 3 ) % 3 ] : null,
+		) ), 'Could not create sorted export fixture.' );
+	}
+	$all = iterator_to_array( ( new KWC_Report( $filter ) )->export_rows(), false );
+	check( count( $all ) > 500, 'Sort test requires multiple export batches.' );
+	$sort_value = static function ( array $lead, string $column, string $direction ) {
+		return match ( $column ) {
+			'created_at' => $lead['created_at'],
+			'converted_at' => $lead['converted_at'] ?? ( 'asc' === $direction ? '9999-12-31 23:59:59' : '1000-01-01 00:00:00' ),
+			'status' => array( 'converted' => 1, 'pending' => 2, 'expired' => 3 )[ $lead['status'] ],
+			'channel_origin' => $lead['channel_origin'] ?? '',
+			'ga4_status' => array( 'sent' => 1, 'pending' => 2, 'failed' => 3, 'skipped' => 4, 'na' => 5 )[ $lead['ga4_display_status'] ],
+			'lead_quality' => array( 'qualified' => 1, 'irrelevant' => 2, 'unchecked' => 3, 'na' => 4 )[ $lead['quality'] ],
+		};
+	};
+	foreach ( array( 'created_at', 'converted_at', 'status', 'channel_origin', 'ga4_status', 'lead_quality' ) as $column ) {
+		foreach ( array( 'asc', 'desc' ) as $direction ) {
+			$input = $filter + array( 'sort' => $column, 'direction' => $direction );
+			$sorted = new KWC_Report( $input );
+			$expected = $all;
+			usort( $expected, static function ( $a, $b ) use ( $sort_value, $column, $direction ) {
+				$primary = $sort_value( $a, $column, $direction ) <=> $sort_value( $b, $column, $direction );
+				return ( 'asc' === $direction ? $primary : -$primary ) ?: ( $b['created_at'] <=> $a['created_at'] ) ?: ( $b['id'] <=> $a['id'] );
+			} );
+			$pages = array();
+			$total_pages = $sorted->page()['total_pages'];
+			for ( $p = 1; $p <= $total_pages; $p++ ) {
+				$pages = array_merge( $pages, ( new KWC_Report( $input + array( 'paged' => $p ) ) )->page()['leads'] );
+			}
+			check( array_column( $expected, 'id' ) === array_column( $pages, 'id' ), "Page sorting failed: {$column} {$direction}." );
+			check( array_column( $expected, 'id' ) === array_column( iterator_to_array( $sorted->export_rows(), false ), 'id' ), "Export sorting failed: {$column} {$direction}." );
+		}
+	}
+	$unsafe = new KWC_Report( $filter + array( 'sort' => 'id; DROP TABLE', 'direction' => 'invalid' ) );
+	check( $unsafe->filter_args()['sort'] === 'created_at' && $unsafe->filter_args()['direction'] === 'desc', 'Invalid sort did not fall back safely.' );
+	// Verify the admin deletion endpoint against disposable rows only.
+	$test_can_manage = true;
+	$_SERVER['REQUEST_METHOD'] = 'POST';
+	$admin = new KWC_Admin();
+	$remove = static function ( array $input ) use ( $admin ): array {
+		$_POST = $input;
+		try {
+			$admin->delete_leads();
+		} catch ( KWC_Test_Redirect $redirect ) {
+			parse_str( parse_url( $redirect->getMessage(), PHP_URL_QUERY ), $query );
+			return $query;
+		}
+		throw new RuntimeException( 'Deletion did not redirect.' );
+	};
+	$first_id = (string) $report->search( 'NEWTEST1' )['lead']['id'];
+	$second_id = (string) $report->search( 'NEWTEST2' )['lead']['id'];
+	$third_id = (string) $report->search( 'S0000000' )['lead']['id'];
+	$before_count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+	$nonce = array( '_wpnonce' => 'valid-kwc_delete_leads' );
+	check( 'invalid' === $remove( $nonce + array( 'delete_id' => $first_id, 'delete_confirmed' => '0' ) )['delete_notice'], 'Unconfirmed deletion accepted.' );
+	check( 'invalid' === $remove( $nonce + array( 'delete_selected' => '1', 'delete_ids' => array( $first_id, 'invalid' ), 'delete_confirmed' => '1' ) )['delete_notice'], 'Invalid selection accepted.' );
+	try {
+		$remove( array( 'delete_id' => $first_id, 'delete_confirmed' => '1', '_wpnonce' => 'invalid' ) );
+		throw new LogicException( 'Invalid nonce accepted.' );
+	} catch ( RuntimeException $error ) {
+		check( $error->getMessage() === 'Invalid nonce.', 'Wrong nonce failure.' );
+	}
+	$test_can_manage = false;
+	try {
+		$remove( $nonce + array( 'delete_id' => $first_id, 'delete_confirmed' => '1' ) );
+		throw new LogicException( 'Unauthorized deletion accepted.' );
+	} catch ( RuntimeException $error ) {
+		check( $error->getMessage() === 'You are not allowed to view this report.', 'Wrong authorization failure.' );
+	}
+	$test_can_manage = true;
+	$_SERVER['REQUEST_METHOD'] = 'GET';
+	try {
+		$remove( $nonce + array( 'delete_id' => $first_id, 'delete_confirmed' => '1' ) );
+		throw new LogicException( 'GET deletion accepted.' );
+	} catch ( RuntimeException $error ) {
+		check( $error->getMessage() === 'Invalid request.', 'Wrong method failure.' );
+	}
+	$_SERVER['REQUEST_METHOD'] = 'POST';
+	check( $before_count === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ), 'Rejected requests removed data.' );
+	$single = $remove( $nonce + array( 'delete_id' => $first_id, 'delete_ids' => array( $second_id ), 'delete_confirmed' => '1', 'sort' => 'status', 'direction' => 'asc' ) );
+	check( '1' === $single['deleted_count'] && 'status' === $single['sort'] && 'missing' === $report->search( 'NEWTEST1' )['error'] && $report->search( 'NEWTEST2' )['lead'], 'Single deletion affected the wrong rows or filters.' );
+	$bulk = $remove( $nonce + array( 'delete_selected' => '1', 'delete_ids' => array( $second_id, $third_id, $second_id ), 'delete_confirmed' => '1' ) );
+	check( '2' === $bulk['deleted_count'] && 'missing' === $report->search( 'NEWTEST2' )['error'] && 'missing' === $report->search( 'S0000000' )['error'], 'Bulk deletion failed.' );
+	check( $before_count - 3 === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ), 'Deletion changed unselected records.' );
 	$old_prefix = $wpdb->prefix;
 	$wpdb->set_prefix( $old_prefix . 'fresh_' );
 	$fresh_table = $wpdb->prefix . 'kwc_intents';
@@ -176,7 +281,7 @@ try {
 		$wpdb->query( "DROP TABLE IF EXISTS {$fresh_table}" );
 		$wpdb->set_prefix( $old_prefix );
 	}
-	echo "Migration, historical data, exact search, local date boundaries, pagination, quality, CSV, webhook and mock GA4 passed.\n";
+	echo "Migration, historical data, exact search, local date boundaries, pagination, sorting, quality, confirmed deletion, CSV, webhook and mock GA4 passed.\n";
 } finally {
 	$wpdb->query( "DROP TABLE IF EXISTS {$table}" );
 }
