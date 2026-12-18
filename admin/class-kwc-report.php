@@ -8,7 +8,7 @@ defined( 'ABSPATH' ) || exit;
 class KWC_Report {
 
 	public const PAGE_SIZE = 50;
-	private const SORT_COLUMNS = array( 'converted_at', 'status', 'channel_origin', 'ga4_status', 'lead_quality' );
+	private const SORT_COLUMNS = array( 'created_at', 'converted_at', 'status', 'channel_origin', 'ga4_status', 'lead_quality' );
 
 	private bool $schema_ready;
 	private string $table;
@@ -27,7 +27,7 @@ class KWC_Report {
 			$direction = 'desc';
 		}
 		if ( ! in_array( $direction, array( 'asc', 'desc' ), true ) ) {
-			$direction = 'converted_at' === $sort ? 'desc' : 'asc';
+			$direction = in_array( $sort, array( 'created_at', 'converted_at' ), true ) ? 'desc' : 'asc';
 		}
 		$this->filters      = array(
 			'date_from' => $this->read_date( $input, 'date_from' ),

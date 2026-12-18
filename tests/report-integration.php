@@ -184,6 +184,7 @@ try {
 	check( count( $all ) > 500, 'Sort test requires multiple export batches.' );
 	$sort_value = static function ( array $lead, string $column, string $direction ) {
 		return match ( $column ) {
+			'created_at' => $lead['created_at'],
 			'converted_at' => $lead['converted_at'] ?? ( 'asc' === $direction ? '9999-12-31 23:59:59' : '1000-01-01 00:00:00' ),
 			'status' => array( 'converted' => 1, 'pending' => 2, 'expired' => 3 )[ $lead['status'] ],
 			'channel_origin' => $lead['channel_origin'] ?? '',
@@ -191,7 +192,7 @@ try {
 			'lead_quality' => array( 'qualified' => 1, 'irrelevant' => 2, 'unchecked' => 3, 'na' => 4 )[ $lead['quality'] ],
 		};
 	};
-	foreach ( array( 'converted_at', 'status', 'channel_origin', 'ga4_status', 'lead_quality' ) as $column ) {
+	foreach ( array( 'created_at', 'converted_at', 'status', 'channel_origin', 'ga4_status', 'lead_quality' ) as $column ) {
 		foreach ( array( 'asc', 'desc' ) as $direction ) {
 			$input = $filter + array( 'sort' => $column, 'direction' => $direction );
 			$sorted = new KWC_Report( $input );
