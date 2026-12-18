@@ -8,9 +8,12 @@ defined( 'ABSPATH' ) || exit;
 require_once KWC_PLUGIN_DIR . 'includes/class-kwc-loader.php';
 require_once KWC_PLUGIN_DIR . 'includes/class-kwc-kommo-webhook.php';
 require_once KWC_PLUGIN_DIR . 'includes/class-kwc-ga4.php';
+require_once KWC_PLUGIN_DIR . 'includes/class-kwc-attribution.php';
 require_once KWC_PLUGIN_DIR . 'public/class-kwc-public.php';
 
 if ( is_admin() ) {
+	require_once KWC_PLUGIN_DIR . 'admin/class-kwc-report.php';
+	require_once KWC_PLUGIN_DIR . 'admin/class-kwc-csv.php';
 	require_once KWC_PLUGIN_DIR . 'admin/class-kwc-admin.php';
 }
 
@@ -101,6 +104,8 @@ class KWC {
 	 */
 	private function define_public_hooks(): void {
 		$public = new KWC_Public();
+		$attribution = new KWC_Attribution();
+		$this->loader->add_action( 'wp_enqueue_scripts', $attribution, 'enqueue_script', PHP_INT_MAX );
 		$this->loader->add_filter( 'allowed_redirect_hosts', $public, 'allow_whatsapp_host' );
 		$this->loader->add_action( 'template_redirect', $public, 'handle_redirect', 1 );
 	}
@@ -148,5 +153,7 @@ class KWC {
 
 		$admin = new KWC_Admin();
 		$this->loader->add_action( 'admin_menu', $admin, 'add_menu' );
+		$this->loader->add_action( 'admin_post_kwc_export_csv', $admin, 'export_csv' );
+		$this->loader->add_action( 'admin_post_kwc_update_quality', $admin, 'update_quality' );
 	}
 }

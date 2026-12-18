@@ -18,7 +18,8 @@
 
     await clipboard.writeText(value);
 
-    const originalLabel = element.textContent;
+    const originalLabel = element.dataset.kwcOriginalLabel || element.textContent;
+    element.dataset.kwcOriginalLabel = originalLabel;
     element.textContent = element.dataset.kwcCopiedLabel || 'Copied';
     schedule(() => {
       element.textContent = originalLabel;
@@ -36,6 +37,38 @@
    * @returns {void}
    */
   function initialize(documentObject, clipboard, schedule) {
+    const fallbackClipboard = {
+      async writeText(value) {
+        if (clipboard && typeof clipboard.writeText === 'function') {
+          try {
+            await clipboard.writeText(value);
+            return;
+          } catch (error) {
+            // The local site may be open in an insecure browser context.
+          }
+        }
+
+        const activeElement = documentObject.activeElement;
+        const field = documentObject.createElement('textarea');
+        field.value = value;
+        field.setAttribute('readonly', '');
+        field.style.position = 'fixed';
+        field.style.left = '-10000px';
+        documentObject.body.appendChild(field);
+        field.select();
+        try {
+          if (!documentObject.execCommand('copy')) {
+            throw new Error('Clipboard unavailable');
+          }
+        } finally {
+          field.remove();
+          if (activeElement && typeof activeElement.focus === 'function') {
+            activeElement.focus({ preventScroll: true });
+          }
+        }
+      }
+    };
+
     documentObject.addEventListener('click', async (event) => {
       const target = event.target && typeof event.target.closest === 'function'
         ? event.target.closest('.kwc-copy-value')
@@ -46,11 +79,103 @@
       }
 
       try {
-        await copyValue(target, clipboard, schedule);
+        if (await copyValue(target, fallbackClipboard, schedule)) {
+          const announcement = documentObject.getElementById('kwc-copy-announcement');
+          if (announcement) {
+            announcement.textContent = target.dataset.kwcCopiedLabel || 'Copied';
+          }
+        }
       } catch (error) {
         // Keep the original label when the browser rejects clipboard access.
       }
     });
+  }
+
+  /**
+   * Draw a sparkline from actual daily report values.
+   * @param {HTMLCanvasElement} canvas Chart element.
+   * @returns {void}
+   */
+  function drawChart(canvas) {
+    const values = JSON.parse(canvas.dataset.kwcSeries);
+    if (!Array.isArray(values) || !values.length) {
+      return;
+    }
+
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (!width || !height) {
+      return;
+    }
+
+    const scale = root.devicePixelRatio || 1;
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      return;
+    }
+
+    context.scale(scale, scale);
+    const max = Math.max(1, ...values);
+    const color = root.getComputedStyle(canvas).color;
+    const top = 2;
+    const bottom = height - 2;
+    const yFor = (value) => bottom - Math.max(0, value) / max * (bottom - top);
+    context.strokeStyle = color;
+    context.fillStyle = color;
+    context.lineWidth = 2;
+    context.lineJoin = 'round';
+    context.lineCap = 'round';
+
+    if (canvas.dataset.kwcChart === 'bars') {
+      const step = width / values.length;
+      context.globalAlpha = 0.6;
+      values.forEach((value, index) => {
+        const y = yFor(value);
+        context.fillRect(index * step + step * 0.2, y, step * 0.6, bottom - y);
+      });
+      return;
+    }
+
+    context.beginPath();
+    values.forEach((value, index) => {
+      const x = values.length === 1 ? 1 : 1 + index * (width - 2) / (values.length - 1);
+      const y = yFor(value);
+      if (index === 0) {
+        context.moveTo(x, y);
+      } else {
+        context.lineTo(x, y);
+      }
+      if (values.length === 1) {
+        context.lineTo(width - 1, y);
+      }
+    });
+    context.stroke();
+    context.lineTo(width - 1, bottom);
+    context.lineTo(1, bottom);
+    context.closePath();
+    context.globalAlpha = 0.09;
+    context.fill();
+  }
+
+  /**
+   * Redraw charts if the viewport or WordPress navigation changes their width.
+   * @param {Document} documentObject Admin document.
+   * @returns {void}
+   */
+  function initializeCharts(documentObject) {
+    const charts = documentObject.querySelectorAll('.kwc-sparkline');
+    if (typeof root.ResizeObserver === 'function') {
+      const observer = new root.ResizeObserver((entries) => {
+        entries.forEach((entry) => drawChart(entry.target));
+      });
+      charts.forEach((chart) => observer.observe(chart));
+      return;
+    }
+    const redraw = () => charts.forEach(drawChart);
+    redraw();
+    root.addEventListener('resize', redraw);
   }
 
   const api = { copyValue, initialize };
@@ -65,5 +190,6 @@
       root.navigator && root.navigator.clipboard ? root.navigator.clipboard : null,
       root.setTimeout.bind(root)
     );
+    initializeCharts(root.document);
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
