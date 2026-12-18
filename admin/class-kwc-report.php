@@ -8,6 +8,7 @@ defined( 'ABSPATH' ) || exit;
 class KWC_Report {
 
 	public const PAGE_SIZE = 50;
+	private const SORT_COLUMNS = array( 'converted_at', 'status', 'channel_origin', 'ga4_status', 'lead_quality' );
 
 	private bool $schema_ready;
 	private string $table;
@@ -19,11 +20,22 @@ class KWC_Report {
 
 		$this->schema_ready = KWC_Activator::schema_ready();
 		$this->table        = $wpdb->prefix . 'kwc_intents';
+		$sort = self::read_value( $input, 'sort' );
+		$direction = strtolower( self::read_value( $input, 'direction' ) );
+		if ( ! in_array( $sort, self::SORT_COLUMNS, true ) ) {
+			$sort = 'created_at';
+			$direction = 'desc';
+		}
+		if ( ! in_array( $direction, array( 'asc', 'desc' ), true ) ) {
+			$direction = 'converted_at' === $sort ? 'desc' : 'asc';
+		}
 		$this->filters      = array(
 			'date_from' => $this->read_date( $input, 'date_from' ),
 			'date_to'   => $this->read_date( $input, 'date_to' ),
 			'status'    => self::read_value( $input, 'status' ) === 'converted' ? 'converted' : 'all',
 			'quality'   => self::read_value( $input, 'quality' ),
+			'sort'      => $sort,
+			'direction' => $direction,
 			'paged'     => max( 1, (int) self::read_value( $input, 'paged' ) ),
 		);
 		if ( ! $this->schema_ready || ! in_array( $this->filters['quality'], array( 'qualified', 'irrelevant', 'unchecked' ), true ) ) {
@@ -122,6 +134,35 @@ class KWC_Report {
 	}
 
 	/**
+	 * Sort keys match the displayed categories, including legacy rows.
+	 */
+	private function sort_expression(): string {
+		switch ( $this->filters['sort'] ) {
+			case 'converted_at':
+				$empty = 'asc' === $this->filters['direction'] ? '9999-12-31 23:59:59' : '1000-01-01 00:00:00';
+				return "COALESCE(converted_at, '{$empty}')";
+			case 'status':
+				return "CASE status WHEN 'converted' THEN 1 WHEN 'pending' THEN 2 WHEN 'expired' THEN 3 ELSE 4 END";
+			case 'channel_origin':
+				return "COALESCE(channel_origin, '')";
+			case 'ga4_status':
+				return "CASE WHEN status <> 'converted' THEN 5 WHEN ga4_status = 'sent' THEN 1 WHEN ga4_status = 'pending' THEN 2 WHEN ga4_status = 'failed' THEN 3 WHEN ga4_status = 'skipped' THEN 4 ELSE 5 END";
+			case 'lead_quality':
+				if ( ! $this->schema_ready ) {
+					return "CASE WHEN status = 'converted' THEN 3 ELSE 4 END";
+				}
+				return "CASE WHEN status <> 'converted' THEN 4 WHEN lead_quality = 'qualified' THEN 1 WHEN lead_quality = 'irrelevant' THEN 2 ELSE 3 END";
+			default:
+				return 'created_at';
+		}
+	}
+
+	private function order_clause(): string {
+		$direction = strtoupper( $this->filters['direction'] );
+		return " ORDER BY kwc_sort_value {$direction}, created_at DESC, id DESC";
+	}
+
+	/**
 	 * Aggregate the entire click cohort for the selected period.
 	 */
 	private function metrics_sql(): string {
@@ -203,7 +244,7 @@ class KWC_Report {
 		$total = (int) $wpdb->get_var( $this->prepare( "SELECT COUNT(*) FROM {$this->table} WHERE 1=1" . $range['sql'], $range['params'] ) );
 		$total_pages = max( 1, (int) ceil( $total / self::PAGE_SIZE ) );
 		$page = min( $this->filters['paged'], $total_pages );
-		$sql = "SELECT * FROM {$this->table} WHERE 1=1" . $range['sql'] . ' ORDER BY created_at DESC, id DESC LIMIT %d OFFSET %d';
+		$sql = "SELECT *, {$this->sort_expression()} AS kwc_sort_value FROM {$this->table} WHERE 1=1" . $range['sql'] . $this->order_clause() . ' LIMIT %d OFFSET %d';
 		$params = array_merge( $range['params'], array( self::PAGE_SIZE, ( $page - 1 ) * self::PAGE_SIZE ) );
 		$rows = (array) $wpdb->get_results( $wpdb->prepare( $sql, $params ), ARRAY_A );
 		return array(
@@ -240,14 +281,16 @@ class KWC_Report {
 		$range = $this->list_range();
 		$max_id = (int) $wpdb->get_var( "SELECT MAX(id) FROM {$this->table}" );
 		$cursor = null;
+		$sort = $this->sort_expression();
+		$comparison = 'asc' === $this->filters['direction'] ? '>' : '<';
 		do {
-			$sql = "SELECT * FROM {$this->table} WHERE 1=1" . $range['sql'] . ' AND id <= %d';
+			$sql = "SELECT *, {$sort} AS kwc_sort_value FROM {$this->table} WHERE 1=1" . $range['sql'] . ' AND id <= %d';
 			$params = array_merge( $range['params'], array( $max_id ) );
 			if ( null !== $cursor ) {
-				$sql .= ' AND (created_at < %s OR (created_at = %s AND id < %d))';
-				$params = array_merge( $params, array( $cursor['created_at'], $cursor['created_at'], (int) $cursor['id'] ) );
+				$sql .= " AND (({$sort}) {$comparison} %s OR (({$sort}) = %s AND (created_at < %s OR (created_at = %s AND id < %d))))";
+				$params = array_merge( $params, array( $cursor['kwc_sort_value'], $cursor['kwc_sort_value'], $cursor['created_at'], $cursor['created_at'], (int) $cursor['id'] ) );
 			}
-			$rows = (array) $wpdb->get_results( $wpdb->prepare( $sql . ' ORDER BY created_at DESC, id DESC LIMIT 500', $params ), ARRAY_A );
+			$rows = (array) $wpdb->get_results( $wpdb->prepare( $sql . $this->order_clause() . ' LIMIT 500', $params ), ARRAY_A );
 			foreach ( $rows as $row ) {
 				$cursor = $row;
 				yield self::decorate( $row );
@@ -266,6 +309,7 @@ class KWC_Report {
 	}
 
 	public static function decorate( array $row ): array {
+		unset( $row['kwc_sort_value'] );
 		$confirmed = 'converted' === ( $row['status'] ?? '' );
 		$row['code'] = preg_replace( '/^KWC-/', '', $row['token'] );
 		$row['quality'] = 'na';

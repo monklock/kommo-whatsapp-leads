@@ -134,6 +134,10 @@
 .kwc-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
 .kwc-table th, .kwc-table td { padding: 13px 10px; vertical-align: middle; border-top: 1px solid #e9edf3; }
 .kwc-table th { font-weight: 600; color: #405670; background: #f9fbfd; white-space: nowrap; }
+.kwc-sort-link { display: inline-flex; gap: 5px; align-items: center; color: inherit; text-decoration: none; }
+.kwc-sort-link:hover, .kwc-sort-link.is-active { color: #176bc2; }
+.kwc-sort-indicator { color: #718198; font-size: 15px; line-height: 1; }
+.kwc-sort-link.is-active .kwc-sort-indicator { color: #176bc2; }
 .kwc-table td { color: #485e79; }
 .kwc-table th:first-child, .kwc-table td:first-child { padding-left: 22px; }
 .kwc-table th:last-child, .kwc-table td:last-child { padding-right: 22px; }

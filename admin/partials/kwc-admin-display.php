@@ -72,6 +72,8 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 		</div>
 		<form id="kwc-filters" class="kwc-period" method="get" action="<?php echo esc_url( $base_url ); ?>">
 			<input type="hidden" name="page" value="kommo-whatsapp-leads">
+			<input type="hidden" name="sort" value="<?php echo esc_attr( $filter_args['sort'] ); ?>">
+			<input type="hidden" name="direction" value="<?php echo esc_attr( $filter_args['direction'] ); ?>">
 			<label for="kwc-date-from"><?php esc_html_e( 'С', 'kommo-whatsapp-conversions' ); ?><input id="kwc-date-from" type="date" name="date_from" value="<?php echo esc_attr( (string) $date_from ); ?>"></label>
 			<span class="dashicons dashicons-arrow-right-alt2 kwc-date-arrow" aria-hidden="true"></span>
 			<label for="kwc-date-to"><?php esc_html_e( 'По', 'kommo-whatsapp-conversions' ); ?><input id="kwc-date-to" type="date" name="date_to" value="<?php echo esc_attr( (string) $date_to ); ?>"></label>
@@ -173,8 +175,36 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 		<div class="kwc-table-scroll" tabindex="0" role="region" aria-label="<?php esc_attr_e( 'Таблица обращений', 'kommo-whatsapp-conversions' ); ?>">
 			<table class="kwc-table">
 				<thead><tr>
-					<?php foreach ( array( __( 'Код', 'kommo-whatsapp-conversions' ), __( 'Дата клика', 'kommo-whatsapp-conversions' ), __( 'Конверсия', 'kommo-whatsapp-conversions' ), __( 'Статус', 'kommo-whatsapp-conversions' ), __( 'Кнопка', 'kommo-whatsapp-conversions' ), __( 'Страница', 'kommo-whatsapp-conversions' ), 'Ad ID', __( 'Канал', 'kommo-whatsapp-conversions' ), 'GA4', __( 'Качество', 'kommo-whatsapp-conversions' ) ) as $heading ) : ?>
-						<th scope="col"><?php echo esc_html( $heading ); ?></th>
+					<?php
+					$headings = array(
+						'code'           => __( 'Код', 'kommo-whatsapp-conversions' ),
+						'created_at'     => __( 'Дата клика', 'kommo-whatsapp-conversions' ),
+						'converted_at'   => __( 'Конверсия', 'kommo-whatsapp-conversions' ),
+						'status'         => __( 'Статус', 'kommo-whatsapp-conversions' ),
+						'source'         => __( 'Кнопка', 'kommo-whatsapp-conversions' ),
+						'source_url'     => __( 'Страница', 'kommo-whatsapp-conversions' ),
+						'ad_id'          => 'Ad ID',
+						'channel_origin' => __( 'Канал', 'kommo-whatsapp-conversions' ),
+						'ga4_status'     => 'GA4',
+						'lead_quality'   => __( 'Качество', 'kommo-whatsapp-conversions' ),
+					);
+					$sortable = array( 'converted_at', 'status', 'channel_origin', 'ga4_status', 'lead_quality' );
+					foreach ( $headings as $column => $heading ) :
+						if ( ! in_array( $column, $sortable, true ) ) : ?>
+							<th scope="col"><?php echo esc_html( $heading ); ?></th>
+						<?php else :
+							$active = $filter_args['sort'] === $column;
+							$ascending = 'asc' === $filter_args['direction'];
+							$next = $active ? ( $ascending ? 'desc' : 'asc' ) : ( 'converted_at' === $column ? 'desc' : 'asc' );
+							$sort_url = add_query_arg( array( 'sort' => $column, 'direction' => $next, 'paged' => 1, 'code' => $code_query ), $list_url );
+							$sort_label = sprintf( __( '%1$s — сортировать по %2$s', 'kommo-whatsapp-conversions' ), $heading, 'asc' === $next ? __( 'возрастанию', 'kommo-whatsapp-conversions' ) : __( 'убыванию', 'kommo-whatsapp-conversions' ) );
+							?>
+							<th scope="col"<?php if ( $active ) : ?> aria-sort="<?php echo $ascending ? 'ascending' : 'descending'; ?>"<?php endif; ?>>
+								<a class="kwc-sort-link<?php echo $active ? ' is-active' : ''; ?>" href="<?php echo esc_url( $sort_url ); ?>" aria-label="<?php echo esc_attr( $sort_label ); ?>" title="<?php echo esc_attr( $sort_label ); ?>">
+									<?php echo esc_html( $heading ); ?><span class="kwc-sort-indicator" aria-hidden="true"><?php echo $active ? ( $ascending ? '↑' : '↓' ) : '↕'; ?></span>
+								</a>
+							</th>
+						<?php endif; ?>
 					<?php endforeach; ?>
 				</tr></thead>
 				<tbody>
