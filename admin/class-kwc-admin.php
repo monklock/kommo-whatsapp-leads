@@ -65,8 +65,6 @@ class KWC_Admin {
 		$search       = $report->search( $code_query );
 		$search_lead  = $search['lead'];
 		$search_error = $search['error'];
-		$last_webhook = KWC_Report::format_date( (string) get_option( 'kwc_last_webhook_received', '' ) );
-		$last_origin  = (string) get_option( 'kwc_last_accepted_origin', '' );
 		$base_url     = $this->base_url();
 		$csv_url      = add_query_arg(
 			array_merge( $filter_args, array( 'action' => 'kwc_export_csv', '_wpnonce' => wp_create_nonce( 'kwc_export_csv' ) ) ),

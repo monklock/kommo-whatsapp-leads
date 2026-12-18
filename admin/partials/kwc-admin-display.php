@@ -37,7 +37,6 @@ $cards = array(
 	array( 'conversion_rate', __( 'Конверсия', 'kommo-whatsapp-conversions' ), 'chart-bar', 'orange' ),
 	array( 'ga4_sent', __( 'События в GA4', 'kommo-whatsapp-conversions' ), 'email-alt', 'sky' ),
 	array( 'ga4_failed', __( 'Ошибки GA4', 'kommo-whatsapp-conversions' ), 'warning', 'red' ),
-	array( 'ga4_skipped', __( 'Пропущено (skipped)', 'kommo-whatsapp-conversions' ), 'controls-skipforward', 'slate' ),
 );
 
 /**
@@ -70,15 +69,6 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 				<p><?php esc_html_e( 'Отслеживание лидов с WhatsApp в Kommo и Google Analytics 4', 'kommo-whatsapp-conversions' ); ?></p>
 			</div>
 		</div>
-		<form id="kwc-filters" class="kwc-period" method="get" action="<?php echo esc_url( $base_url ); ?>">
-			<input type="hidden" name="page" value="kommo-whatsapp-leads">
-			<input type="hidden" name="sort" value="<?php echo esc_attr( $filter_args['sort'] ); ?>">
-			<input type="hidden" name="direction" value="<?php echo esc_attr( $filter_args['direction'] ); ?>">
-			<label for="kwc-date-from"><?php esc_html_e( 'С', 'kommo-whatsapp-conversions' ); ?><input id="kwc-date-from" type="date" name="date_from" value="<?php echo esc_attr( (string) $date_from ); ?>"></label>
-			<span class="dashicons dashicons-arrow-right-alt2 kwc-date-arrow" aria-hidden="true"></span>
-			<label for="kwc-date-to"><?php esc_html_e( 'По', 'kommo-whatsapp-conversions' ); ?><input id="kwc-date-to" type="date" name="date_to" value="<?php echo esc_attr( (string) $date_to ); ?>"></label>
-			<button class="button button-primary kwc-primary" type="submit"><?php esc_html_e( 'Фильтр', 'kommo-whatsapp-conversions' ); ?></button>
-		</form>
 	</header>
 	<?php if ( ! $schema_ready ) : ?>
 		<div class="notice notice-error inline"><p><?php esc_html_e( 'Обновление структуры базы не завершено. Сообщите администратору сайта. Отчёт продолжает показывать доступные данные.', 'kommo-whatsapp-conversions' ); ?></p></div>
@@ -96,15 +86,6 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 				</div>
 			</article>
 		<?php endforeach; ?>
-		<article class="kwc-metric kwc-tone--indigo">
-			<div class="kwc-metric-icon"><span class="dashicons dashicons-clock" aria-hidden="true"></span></div>
-			<div class="kwc-metric-content">
-				<strong class="kwc-metric-number kwc-metric-date"><?php echo esc_html( $last_webhook ?: $empty_label ); ?></strong>
-				<div class="kwc-metric-label"><?php esc_html_e( 'Последний webhook', 'kommo-whatsapp-conversions' ); ?></div>
-				<span class="kwc-muted"><?php esc_html_e( 'Буэнос-Айрес', 'kommo-whatsapp-conversions' ); ?></span>
-				<?php if ( $last_origin ) : ?><div class="kwc-muted"><?php echo esc_html( sprintf( __( 'Канал: %s', 'kommo-whatsapp-conversions' ), $last_origin ) ); ?></div><?php endif; ?>
-			</div>
-		</article>
 	</section>
 	<section class="kwc-quality-summary" aria-label="<?php esc_attr_e( 'Оценка подтверждённых обращений', 'kommo-whatsapp-conversions' ); ?>">
 		<h2><?php esc_html_e( 'Качество обращений', 'kommo-whatsapp-conversions' ); ?></h2>
@@ -115,18 +96,42 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 	<section class="kwc-panel kwc-search-panel" aria-label="<?php esc_attr_e( 'Поиск по коду WhatsApp', 'kommo-whatsapp-conversions' ); ?>">
 		<div class="kwc-search-heading">
 			<h2><?php esc_html_e( 'Найти обращение по коду', 'kommo-whatsapp-conversions' ); ?></h2>
-			<form class="kwc-search" method="get" action="<?php echo esc_url( $base_url ); ?>">
-				<?php foreach ( $filter_args as $name => $value ) : ?>
-					<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( (string) $value ); ?>">
-				<?php endforeach; ?>
-				<label for="kwc-code" class="screen-reader-text"><?php esc_html_e( 'Код из WhatsApp', 'kommo-whatsapp-conversions' ); ?></label>
-				<div class="kwc-search-input">
-					<span class="dashicons dashicons-search" aria-hidden="true"></span>
-					<input id="kwc-code" type="search" name="code" maxlength="24" autocomplete="off" spellcheck="false" placeholder="A7B2C9D1" value="<?php echo esc_attr( $code_query ); ?>">
-				</div>
-				<button type="submit" class="button button-primary kwc-primary"><?php esc_html_e( 'Найти', 'kommo-whatsapp-conversions' ); ?></button>
-				<?php if ( '' !== $code_query ) : ?><a class="button kwc-secondary" href="<?php echo esc_url( $list_url ); ?>"><?php esc_html_e( 'Очистить', 'kommo-whatsapp-conversions' ); ?></a><?php endif; ?>
-			</form>
+			<div class="kwc-search-controls">
+				<form class="kwc-search" method="get" action="<?php echo esc_url( $base_url ); ?>">
+					<?php foreach ( $filter_args as $name => $value ) : ?>
+						<input type="hidden" name="<?php echo esc_attr( $name ); ?>" value="<?php echo esc_attr( (string) $value ); ?>">
+					<?php endforeach; ?>
+					<label for="kwc-code" class="screen-reader-text"><?php esc_html_e( 'Код из WhatsApp', 'kommo-whatsapp-conversions' ); ?></label>
+					<div class="kwc-search-input">
+						<span class="dashicons dashicons-search" aria-hidden="true"></span>
+						<input id="kwc-code" type="search" name="code" maxlength="24" autocomplete="off" spellcheck="false" placeholder="A7B2C9D1" value="<?php echo esc_attr( $code_query ); ?>">
+					</div>
+					<button type="submit" class="button button-primary kwc-primary"><?php esc_html_e( 'Найти', 'kommo-whatsapp-conversions' ); ?></button>
+					<?php if ( '' !== $code_query ) : ?><a class="button kwc-secondary" href="<?php echo esc_url( $list_url ); ?>"><?php esc_html_e( 'Очистить', 'kommo-whatsapp-conversions' ); ?></a><?php endif; ?>
+				</form>
+				<form id="kwc-filters" class="kwc-period" method="get" action="<?php echo esc_url( $base_url ); ?>" aria-label="<?php esc_attr_e( 'Фильтры обращений', 'kommo-whatsapp-conversions' ); ?>">
+					<input type="hidden" name="page" value="kommo-whatsapp-leads">
+					<input type="hidden" name="sort" value="<?php echo esc_attr( $filter_args['sort'] ); ?>">
+					<input type="hidden" name="direction" value="<?php echo esc_attr( $filter_args['direction'] ); ?>">
+					<label for="kwc-date-from"><?php esc_html_e( 'С', 'kommo-whatsapp-conversions' ); ?><input id="kwc-date-from" type="date" name="date_from" value="<?php echo esc_attr( (string) $date_from ); ?>"></label>
+					<label for="kwc-date-to"><?php esc_html_e( 'По', 'kommo-whatsapp-conversions' ); ?><input id="kwc-date-to" type="date" name="date_to" value="<?php echo esc_attr( (string) $date_to ); ?>"></label>
+					<label for="kwc-status"><?php esc_html_e( 'Статус', 'kommo-whatsapp-conversions' ); ?>
+						<select id="kwc-status" name="status">
+							<option value="all" <?php selected( $status_filter, 'all' ); ?>><?php esc_html_e( 'Все', 'kommo-whatsapp-conversions' ); ?></option>
+							<option value="converted" <?php selected( $status_filter, 'converted' ); ?>><?php esc_html_e( 'Подтверждённые', 'kommo-whatsapp-conversions' ); ?></option>
+						</select>
+					</label>
+					<label for="kwc-quality"><?php esc_html_e( 'Качество', 'kommo-whatsapp-conversions' ); ?>
+						<select id="kwc-quality" name="quality" <?php disabled( ! $schema_ready ); ?>>
+							<option value="all" <?php selected( $quality_filter, 'all' ); ?>><?php esc_html_e( 'Все', 'kommo-whatsapp-conversions' ); ?></option>
+							<?php foreach ( array( 'qualified', 'irrelevant', 'unchecked' ) as $quality ) : ?>
+								<option value="<?php echo esc_attr( $quality ); ?>" <?php selected( $quality_filter, $quality ); ?>><?php echo esc_html( $quality_labels[$quality] ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					</label>
+					<button class="button button-primary kwc-primary" type="submit"><?php esc_html_e( 'Фильтр', 'kommo-whatsapp-conversions' ); ?></button>
+				</form>
+			</div>
 		</div>
 		<?php if ( 'invalid' === $search_error ) : ?>
 			<p class="kwc-search-message kwc-search-message--error" role="alert"><?php esc_html_e( 'Введите восемь латинских букв или цифр из сообщения WhatsApp.', 'kommo-whatsapp-conversions' ); ?></p>
@@ -153,24 +158,7 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 				<h2><?php esc_html_e( 'Обращения', 'kommo-whatsapp-conversions' ); ?></h2>
 				<p class="kwc-muted"><?php echo esc_html( sprintf( __( 'Найдено: %s', 'kommo-whatsapp-conversions' ), number_format_i18n( $total ) ) ); ?> · <?php esc_html_e( 'Время Буэнос-Айреса', 'kommo-whatsapp-conversions' ); ?></p>
 			</div>
-			<div class="kwc-list-actions">
-				<label for="kwc-status"><?php esc_html_e( 'Статус', 'kommo-whatsapp-conversions' ); ?>
-					<select id="kwc-status" name="status" form="kwc-filters">
-						<option value="all" <?php selected( $status_filter, 'all' ); ?>><?php esc_html_e( 'Все', 'kommo-whatsapp-conversions' ); ?></option>
-						<option value="converted" <?php selected( $status_filter, 'converted' ); ?>><?php esc_html_e( 'Подтверждённые', 'kommo-whatsapp-conversions' ); ?></option>
-					</select>
-				</label>
-				<label for="kwc-quality"><?php esc_html_e( 'Качество', 'kommo-whatsapp-conversions' ); ?>
-					<select id="kwc-quality" name="quality" form="kwc-filters" <?php disabled( ! $schema_ready ); ?>>
-						<option value="all" <?php selected( $quality_filter, 'all' ); ?>><?php esc_html_e( 'Все', 'kommo-whatsapp-conversions' ); ?></option>
-						<?php foreach ( array( 'qualified', 'irrelevant', 'unchecked' ) as $quality ) : ?>
-							<option value="<?php echo esc_attr( $quality ); ?>" <?php selected( $quality_filter, $quality ); ?>><?php echo esc_html( $quality_labels[$quality] ); ?></option>
-						<?php endforeach; ?>
-					</select>
-				</label>
-				<button class="button kwc-secondary" type="submit" form="kwc-filters"><?php esc_html_e( 'Применить', 'kommo-whatsapp-conversions' ); ?></button>
-				<a class="button kwc-export" href="<?php echo esc_url( $csv_url ); ?>"><span class="dashicons dashicons-download" aria-hidden="true"></span><?php esc_html_e( 'CSV', 'kommo-whatsapp-conversions' ); ?></a>
-			</div>
+			<a class="button kwc-export" href="<?php echo esc_url( $csv_url ); ?>"><span class="dashicons dashicons-download" aria-hidden="true"></span><?php esc_html_e( 'CSV', 'kommo-whatsapp-conversions' ); ?></a>
 		</div>
 		<div class="kwc-table-scroll" tabindex="0" role="region" aria-label="<?php esc_attr_e( 'Таблица обращений', 'kommo-whatsapp-conversions' ); ?>">
 			<table class="kwc-table">
