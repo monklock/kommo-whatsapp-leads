@@ -197,7 +197,7 @@ class KWC_Report {
 			return $this->normalize_metrics( $row );
 		}
 
-		$this->statistics_errors[] = $wpdb->last_error ?: __( 'Не удалось получить общую статистику.', 'kommo-whatsapp-conversions' );
+		$this->statistics_errors[] = $wpdb->last_error ?: __( 'Could not load the report statistics.', 'kommo-whatsapp-conversions' );
 		return $this->fallback_metrics();
 	}
 
