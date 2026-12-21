@@ -39,6 +39,58 @@ $cards = array(
 	array( 'ga4_failed', __( 'GA4 errors', 'kommo-whatsapp-conversions' ), 'error', 'red' ),
 );
 
+$metric_help = array(
+	'intents' => array(
+		__( 'All registered WhatsApp clicks in the selected click-date period (Buenos Aires time). Repeat clicks are counted separately.', 'kommo-whatsapp-conversions' ),
+		__( 'The charts show daily values for up to the last 30 days of the selected period. Status and quality filters affect the table and CSV.', 'kommo-whatsapp-conversions' ),
+	),
+	'converted' => array( __( 'Registered clicks confirmed by an incoming Kommo message containing a valid attention code. Each code can confirm only one click.', 'kommo-whatsapp-conversions' ) ),
+	'unique_senders' => array( __( 'Distinct Kommo senders among confirmed conversations. Multiple confirmed clicks from the same sender count as one.', 'kommo-whatsapp-conversions' ) ),
+	'conversion_rate' => array( __( 'Confirmed conversations divided by WhatsApp clicks, multiplied by 100.', 'kommo-whatsapp-conversions' ) ),
+	'ga4_sent' => array( __( 'Confirmed conversations for which GA4 accepted the Measurement Protocol request with a successful HTTP response.', 'kommo-whatsapp-conversions' ) ),
+	'ga4_failed' => array( __( 'Confirmed conversations whose GA4 event failed due to invalid configuration or an unsuccessful request. Failed events are not automatically retried.', 'kommo-whatsapp-conversions' ) ),
+);
+if ( isset( $metrics['intents'], $metrics['converted'] ) ) {
+	$metric_help['intents'][] = sprintf(
+		__( 'Confirmed: %1$s · Not confirmed: %2$s', 'kommo-whatsapp-conversions' ),
+		number_format_i18n( $metrics['converted'] ),
+		number_format_i18n( max( 0, $metrics['intents'] - $metrics['converted'] ) )
+	);
+	if ( $metrics['intents'] > 0 && isset( $metrics['conversion_rate'] ) ) {
+		$metric_help['conversion_rate'][] = sprintf(
+			__( '%1$s ÷ %2$s × 100 = %3$s%%', 'kommo-whatsapp-conversions' ),
+			number_format_i18n( $metrics['converted'] ),
+			number_format_i18n( $metrics['intents'] ),
+			number_format_i18n( $metrics['conversion_rate'], 2 )
+		);
+	} elseif ( 0 === $metrics['intents'] ) {
+		$metric_help['conversion_rate'][] = __( 'No clicks in the selected period.', 'kommo-whatsapp-conversions' );
+	}
+}
+if ( isset( $metrics['converted'], $metrics['ga4_sent'], $metrics['ga4_failed'], $metrics['ga4_skipped'] ) ) {
+	$metric_help['ga4_sent'][] = sprintf(
+		__( 'Sent: %1$s · Failed: %2$s · Skipped: %3$s · Pending: %4$s', 'kommo-whatsapp-conversions' ),
+		number_format_i18n( $metrics['ga4_sent'] ),
+		number_format_i18n( $metrics['ga4_failed'] ),
+		number_format_i18n( $metrics['ga4_skipped'] ),
+		number_format_i18n( max( 0, $metrics['converted'] - $metrics['ga4_sent'] - $metrics['ga4_failed'] - $metrics['ga4_skipped'] ) )
+	);
+	$metric_help['ga4_sent'][] = __( 'Events are skipped when the GA4 Client ID is missing.', 'kommo-whatsapp-conversions' );
+}
+
+/** Render an accessible metric explanation. */
+$render_metric_help = static function ( string $label, array $paragraphs ): void {
+	?>
+	<details class="kwc-metric-help">
+		<summary class="kwc-metric-help-toggle" aria-label="<?php echo esc_attr( sprintf( __( 'About %s', 'kommo-whatsapp-conversions' ), $label ) ); ?>"><span aria-hidden="true">i</span></summary>
+		<div class="kwc-metric-help-panel">
+			<strong><?php echo esc_html( $label ); ?></strong>
+			<?php foreach ( $paragraphs as $paragraph ) : ?><p><?php echo esc_html( $paragraph ); ?></p><?php endforeach; ?>
+		</div>
+	</details>
+	<?php
+};
+
 /**
  * Render a report badge.
  */
@@ -83,6 +135,7 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 	<section class="kwc-metrics" aria-label="<?php esc_attr_e( 'Metrics for the selected period', 'kommo-whatsapp-conversions' ); ?>">
 		<?php foreach ( $cards as list( $key, $label, $icon, $color ) ) : ?>
 			<article class="kwc-metric kwc-tone--<?php echo esc_attr( $color ); ?>">
+				<?php $render_metric_help( $label, $metric_help[$key] ); ?>
 				<div class="kwc-metric-icon"><svg class="kwc-icon" aria-hidden="true" focusable="false"><use href="#kwc-icon-<?php echo esc_attr( $icon ); ?>"/></svg></div>
 				<div class="kwc-metric-content">
 					<strong class="kwc-metric-number"><?php echo isset( $metrics[$key] ) ? esc_html( number_format_i18n( $metrics[$key], 'conversion_rate' === $key ? 2 : 0 ) . ( 'conversion_rate' === $key ? '%' : '' ) ) : '—'; ?></strong>
@@ -96,6 +149,10 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 	</section>
 	<section class="kwc-quality-summary" aria-label="<?php esc_attr_e( 'Quality of confirmed leads', 'kommo-whatsapp-conversions' ); ?>">
 		<h2><?php esc_html_e( 'Lead quality', 'kommo-whatsapp-conversions' ); ?></h2>
+		<?php $render_metric_help( __( 'Lead quality', 'kommo-whatsapp-conversions' ), array(
+			__( 'Manual classification of confirmed conversations within the selected click-date period.', 'kommo-whatsapp-conversions' ),
+			__( 'Qualified: relevant lead. Irrelevant: unrelated inquiry. Unreviewed: awaiting a quality assessment. Classification does not change the GA4 delivery status.', 'kommo-whatsapp-conversions' ),
+		) ); ?>
 		<?php foreach ( array( 'qualified', 'irrelevant', 'unchecked' ) as $quality ) : ?>
 			<div class="kwc-quality-item"><?php $badge( $quality, $quality_labels ); ?><strong><?php echo isset( $metrics[$quality] ) ? esc_html( number_format_i18n( $metrics[$quality] ) ) : '—'; ?></strong></div>
 		<?php endforeach; ?>

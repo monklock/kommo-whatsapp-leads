@@ -92,7 +92,9 @@
 .kwc-report .notice { margin: 0 0 16px; }
 .kwc-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .kwc-metric {
+	position: relative;
 	display: flex;
+	flex-wrap: wrap;
 	align-items: flex-start;
 	gap: clamp(16px, 2.1vw, 34px);
 	min-height: 168px;
@@ -124,16 +126,27 @@
 .kwc-tone--purple .kwc-metric-icon { background: radial-gradient(circle at 30% 24%, #e8e1ff, #cdc4ff 95%); }
 .kwc-metric-content { flex: 1; min-width: 0; }
 .kwc-metric-number { display: block; font-size: clamp(25px, 2.4vw, 34px); font-weight: 720; line-height: 1.14; letter-spacing: -.035em; color: #0c192c; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.kwc-metric-help { position: absolute; top: 12px; right: 12px; }
+.kwc-metric-help[open] { position: static; flex-basis: 100%; order: 10; }
+.kwc-metric-help[open] .kwc-metric-help-toggle { position: absolute; top: 12px; right: 12px; }
+.kwc-metric-help-toggle { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid #d5deeb; border-radius: 50%; background: #fff; color: #52657e; font-size: 15px; font-weight: 650; cursor: pointer; list-style: none; pointer-events: auto; }
+.kwc-metric-help-toggle::-webkit-details-marker { display: none; }
+.kwc-metric-help-toggle:hover, .kwc-metric-help[open] .kwc-metric-help-toggle { color: #176bc2; border-color: #9dc5f2; background: #edf5ff; }
+.kwc-metric-help-toggle:focus-visible { outline: 2px solid #287ce3; outline-offset: 3px; }
+.kwc-metric-help-panel { width: 100%; padding: 14px 16px; background: #fff; color: var(--kwc-ink); border: 1px solid #dce5ef; border-radius: 10px; font-size: 13px; line-height: 1.55; }
+.kwc-metric-help-panel strong { display: block; font-size: 14px; }
+.kwc-metric-help-panel p { margin-top: 7px; color: var(--kwc-muted); }
 .kwc-metric-label { font-size: clamp(15px, 1.35vw, 19px); font-weight: 450; line-height: 1.32; color: var(--kwc-muted); margin-top: 6px; letter-spacing: -.025em; }
 .kwc-sparkline { display: block; width: 100%; height: 43px; margin-top: 15px; color: var(--kwc-chart); }
 .kwc-muted { color: var(--kwc-muted); font-size: 13px; }
 .kwc-no-data { color: #708197; }
 .kwc-quality-summary {
+	position: relative;
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 14px 28px;
-	padding: 18px 22px;
+	padding: 18px 48px 18px 22px;
 	margin: 17px 0;
 	border: 1px solid var(--kwc-line);
 	border-radius: 12px;
@@ -218,6 +231,7 @@
 	.kwc-tone--blue .kwc-metric-icon { border-radius: 14px; }
 	.kwc-metric-label { font-size: 13px; }
 	.kwc-quality-summary, .kwc-search-heading, .kwc-list-heading, .kwc-detail, .kwc-pagination { padding: 15px; }
+	.kwc-quality-summary { padding-right: 44px; }
 	.kwc-detail-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) {
