@@ -242,6 +242,41 @@
     updateSelection();
   }
 
+  /**
+   * Keep one metric explanation open and dismiss it when leaving the control.
+   * @param {Document} documentObject Admin document.
+   */
+  function initializeMetricHelp(documentObject) {
+    const explanations = [...documentObject.querySelectorAll('.kwc-metric-help')];
+    explanations.forEach(explanation => {
+      explanation.addEventListener('toggle', () => {
+        if (explanation.open) {
+          explanations.forEach(other => {
+            if (other !== explanation) {
+              other.open = false;
+            }
+          });
+        }
+      });
+    });
+    documentObject.addEventListener('click', event => {
+      explanations.forEach(explanation => {
+        if (explanation.open && !explanation.contains(event.target)) {
+          explanation.open = false;
+        }
+      });
+    });
+    documentObject.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        const open = explanations.find(explanation => explanation.open);
+        if (open) {
+          open.open = false;
+          open.querySelector('summary').focus();
+        }
+      }
+    });
+  }
+
   const api = { copyValue, initialize };
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -256,5 +291,6 @@
     );
     initializeCharts(root.document);
     initializeDeletion(root.document);
+    initializeMetricHelp(root.document);
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

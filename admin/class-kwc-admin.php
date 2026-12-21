@@ -53,6 +53,7 @@ class KWC_Admin {
 		$quality_filter = $filter_args['quality'];
 		$metrics        = $report->metrics();
 		$series         = $report->series();
+		$statistics_errors = $report->statistics_errors();
 
 		$page_result          = $report->page();
 		$leads                = $page_result['leads'];

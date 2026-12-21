@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Kommo WhatsApp Conversions
  * Description:       Tracks confirmed WhatsApp leads from Kommo and sends privacy-safe conversion events to GA4.
- * Version:           1.1.0
+ * Version:           1.1.3
  * Requires at least: 6.0
  * Requires PHP:      8.0
  * Author:            monklock
@@ -13,8 +13,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'KWC_VERSION', '1.1.0' );
-define( 'KWC_DB_VERSION', '1.1.0' );
+define( 'KWC_VERSION', '1.1.3' );
+define( 'KWC_DB_VERSION', '1.1.1' );
 define( 'KWC_PLUGIN_FILE', __FILE__ );
 define( 'KWC_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 
