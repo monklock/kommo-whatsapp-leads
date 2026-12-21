@@ -80,7 +80,7 @@ class KWC_Activator {
 		}
 
 		$message = get_option( 'kwc_db_upgrade_error', '' );
-		echo '<div class="notice notice-error"><p>' . esc_html__( 'Kommo WhatsApp Leads: не удалось расширить таблицу. Доступны прежние данные. Обновление будет повторено.', 'kommo-whatsapp-conversions' ) . '</p>';
+		echo '<div class="notice notice-error"><p>' . esc_html__( 'Kommo WhatsApp Leads: the database upgrade could not be completed. Existing data remains available. The upgrade will be retried.', 'kommo-whatsapp-conversions' ) . '</p>';
 		if ( is_string( $message ) && '' !== $message ) {
 			echo '<p>' . esc_html( $message ) . '</p>';
 		}
