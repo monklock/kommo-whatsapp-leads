@@ -254,7 +254,12 @@ class KWC_Public {
 		$table_name  = $wpdb->prefix . 'kwc_intents';
 		$created_at  = gmdate( 'Y-m-d H:i:s' );
 		$expires_at  = gmdate( 'Y-m-d H:i:s', time() + ( 7 * DAY_IN_SECONDS ) );
-		$attribution = KWC_Activator::schema_ready() ? KWC_Attribution::snapshot() : array();
+		$snapshot = KWC_Attribution::snapshot();
+		$attribution = array_intersect_key( $snapshot, array_flip( KWC_Activator::available_columns() ) );
+		if ( count( $attribution ) !== count( $snapshot ) ) {
+			$attribution = KWC_Attribution::mark_partial( $attribution );
+		}
+		$technical = KWC_Attribution::mark_partial( array_intersect_key( $attribution, array_flip( array( 'device_type', 'browser', 'os', 'capture_context' ) ) ) );
 
 		for ( $attempt = 0; $attempt < 10; $attempt++ ) {
 			$token  = self::generate_token();
@@ -276,6 +281,10 @@ class KWC_Public {
 			try {
 				$record = array_merge( $values, $attribution );
 				$result = $wpdb->insert( $table_name, $record, array_fill( 0, count( $record ), '%s' ) );
+				if ( false === $result && $technical && $technical !== $attribution ) {
+					$record = array_merge( $values, $technical );
+					$result = $wpdb->insert( $table_name, $record, array_fill( 0, count( $record ), '%s' ) );
+				}
 				if ( false === $result && $attribution ) {
 					// Extra attribution must not prevent the original intent from being registered.
 					$result = $wpdb->insert( $table_name, $values, array_fill( 0, count( $values ), '%s' ) );

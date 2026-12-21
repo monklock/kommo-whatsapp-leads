@@ -51,6 +51,8 @@ The first release does not support WhatsApp calls, Kommo OAuth, Meta webhooks, G
 = 1.1.1 =
 * Verify the installed database schema before reporting and recover incomplete additive upgrades.
 * Recover available counters independently and display a diagnostic when statistics queries fail.
+* Capture device, browser and OS from each click request independently of marketing cookie consent, without retaining the full User-Agent.
+* Record capture context for new intents and show reasons for missing fields in the lead details.
 
 = 1.1.0 =
 * Search historical intents by attention code, filter and paginate all clicks, and export the complete filtered report as CSV.

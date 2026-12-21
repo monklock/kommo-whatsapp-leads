@@ -15,6 +15,7 @@ class KWC_Activator {
 		'device_type'    => 'varchar(20) NULL',
 		'browser'        => 'varchar(64) NULL',
 		'os'             => 'varchar(64) NULL',
+		'capture_context' => 'text NULL',
 		'lead_quality'   => 'varchar(16) NULL',
 	);
 
@@ -52,12 +53,17 @@ class KWC_Activator {
 	 * Verify the installed table even when its recorded schema version is current.
 	 */
 	private static function has_required_columns(): bool {
+		return ! array_diff( array_keys( self::NEW_COLUMNS ), self::available_columns() );
+	}
+
+	/** @return string[] Installed table columns, even during an incomplete upgrade. */
+	public static function available_columns(): array {
 		global $wpdb;
 		$table = $wpdb->prefix . 'kwc_intents';
 		$previous_suppression = $wpdb->suppress_errors();
 		try {
 			$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$table}" );
-			return '' === $wpdb->last_error && is_array( $columns ) && ! array_diff( array_keys( self::NEW_COLUMNS ), $columns );
+			return '' === $wpdb->last_error && is_array( $columns ) ? $columns : array();
 		} finally {
 			$wpdb->suppress_errors( $previous_suppression );
 		}
@@ -117,6 +123,7 @@ class KWC_Activator {
 			device_type varchar(20) NULL,
 			browser varchar(64) NULL,
 			os varchar(64) NULL,
+			capture_context text NULL,
 			lead_quality varchar(16) NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY token (token),

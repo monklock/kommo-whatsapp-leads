@@ -14,7 +14,7 @@
 defined( 'ABSPATH' ) || exit;
 
 define( 'KWC_VERSION', '1.1.1' );
-define( 'KWC_DB_VERSION', '1.1.0' );
+define( 'KWC_DB_VERSION', '1.1.1' );
 define( 'KWC_PLUGIN_FILE', __FILE__ );
 define( 'KWC_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 
