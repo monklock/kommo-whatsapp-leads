@@ -34,7 +34,7 @@ class KWC_Activator {
 	 * @return void
 	 */
 	public static function maybe_upgrade(): void {
-		if ( KWC_DB_VERSION !== get_option( 'kwc_db_version' ) ) {
+		if ( KWC_DB_VERSION !== get_option( 'kwc_db_version' ) || ( is_admin() && ! self::has_required_columns() ) ) {
 			self::create_table();
 		}
 	}
@@ -45,7 +45,22 @@ class KWC_Activator {
 	 * @return bool
 	 */
 	public static function schema_ready(): bool {
-		return KWC_DB_VERSION === get_option( 'kwc_db_version' );
+		return KWC_DB_VERSION === get_option( 'kwc_db_version' ) && self::has_required_columns();
+	}
+
+	/**
+	 * Verify the installed table even when its recorded schema version is current.
+	 */
+	private static function has_required_columns(): bool {
+		global $wpdb;
+		$table = $wpdb->prefix . 'kwc_intents';
+		$previous_suppression = $wpdb->suppress_errors();
+		try {
+			$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$table}" );
+			return '' === $wpdb->last_error && is_array( $columns ) && ! array_diff( array_keys( self::NEW_COLUMNS ), $columns );
+		} finally {
+			$wpdb->suppress_errors( $previous_suppression );
+		}
 	}
 
 	/**

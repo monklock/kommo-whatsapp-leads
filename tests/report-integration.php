@@ -36,6 +36,7 @@ function sanitize_key( $value ) { return preg_replace( '/[^a-z0-9_\-]/', '', str
 function wp_unslash( $value ) { return stripslashes( $value ); }
 function wp_debug_backtrace_summary() { return ''; }
 function is_multisite() { return false; }
+function is_admin() { return true; }
 function absint( $value ) { return abs( (int) $value ); }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
 function mbstring_binary_safe_encoding( $reset = false ) {}
@@ -123,6 +124,10 @@ try {
 	$legacy_sort = new KWC_Report( array( 'sort' => 'lead_quality', 'direction' => 'asc' ) );
 	check( $legacy_sort->page()['leads'][0]['quality'] === 'unchecked', 'Quality sorting failed on legacy schema.' );
 	$index_names = array_unique( array_column( $wpdb->get_results( "SHOW INDEX FROM {$table}", ARRAY_A ), 'Key_name' ) );
+	// Simulate restoring an older table while the plugin schema option remains current.
+	$test_options['kwc_db_version'] = KWC_DB_VERSION;
+	$stale_schema = new KWC_Report( array() );
+	check( ! $stale_schema->schema_ready() && $stale_schema->metrics()['intents'] === $stale_schema->page()['total'], 'Statistics returned zeros despite existing rows.' );
 	KWC_Activator::maybe_upgrade();
 	check( KWC_Activator::schema_ready(), 'Migration did not complete.' );
 	check( $before === $wpdb->get_results( "SELECT {$columns} FROM {$table} ORDER BY id", ARRAY_A ), 'Historical data changed.' );
@@ -134,6 +139,23 @@ try {
 	$report = new KWC_Report( $filter );
 	$page = $report->page();
 	check( $page['total'] === 55 && count( $page['leads'] ) === 50 && $page['total_pages'] === 2, 'Local date boundaries or page size incorrect.' );
+	$metrics = $report->metrics();
+	check( $metrics['intents'] === 55 && $metrics['converted'] === 18 && $metrics['unique_senders'] === 1 && $metrics['ga4_sent'] === 18, 'Incorrect report metrics: ' . json_encode( $metrics ) . ' DB error: ' . $wpdb->last_error );
+	$series = $report->series();
+	check( $series['intents'] === array( 55 ) && $series['converted'] === array( 18 ), 'Incorrect daily series: ' . json_encode( $series ) . ' DB error: ' . $wpdb->last_error );
+	$fail_statistics = static function ( $query ) use ( $table ) {
+		return str_contains( $query, 'COUNT(*) AS intents' ) ? "SELECT nonexistent_statistics_column FROM {$table}" : $query;
+	};
+	add_filter( 'query', $fail_statistics );
+	$previous_suppression = $wpdb->suppress_errors();
+	try {
+		$failed_report = new KWC_Report( $filter );
+		$failed_metrics = $failed_report->metrics();
+		check( $failed_metrics['intents'] === 55 && $failed_metrics['converted'] === 18 && $failed_metrics['unique_senders'] === 1 && $failed_metrics['ga4_sent'] === 18 && empty( $failed_report->series() ) && count( $failed_report->statistics_errors() ) > 0, 'Statistics recovery failed or hid the query error.' );
+	} finally {
+		remove_filter( 'query', $fail_statistics );
+		$wpdb->suppress_errors( $previous_suppression );
+	}
 	$second = ( new KWC_Report( $filter + array( 'paged' => 2 ) ) )->page();
 	check( count( $second['leads'] ) === 5, 'Second page incorrect.' );
 	$old = $report->search( '00000000' )['lead'];
