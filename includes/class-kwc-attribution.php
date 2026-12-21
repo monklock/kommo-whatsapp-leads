@@ -26,13 +26,27 @@ class KWC_Attribution {
 	 * @return array<string, string|null>
 	 */
 	public static function snapshot(): array {
-		if ( function_exists( 'wp_has_consent' ) && ! wp_has_consent( 'marketing' ) ) {
-			return array();
+		$user_agent = self::read_string( $_SERVER, 'HTTP_USER_AGENT' );
+		$device = self::detect_device( $user_agent );
+		$context = array(
+			'user_agent' => null !== $user_agent && '' !== trim( $user_agent ) ? 'present' : 'missing',
+			'marketing'  => 'not_configured',
+			'entry'      => 'unavailable',
+			'first_campaign' => 'unavailable',
+			'last_campaign'  => 'unavailable',
+		);
+		if ( function_exists( 'wp_has_consent' ) ) {
+			$context['marketing'] = wp_has_consent( 'marketing' ) ? 'allowed' : 'denied';
+		}
+		if ( 'denied' === $context['marketing'] ) {
+			return array_merge( $device, array( 'capture_context' => wp_json_encode( $context ) ?: null ) );
 		}
 
 		$entry = self::read_cookie( 'kwc_entry' );
-		$first = self::clean_campaign( self::read_cookie( 'kwc_first_campaign' ) );
-		$last  = self::clean_campaign( self::read_cookie( 'kwc_last_campaign' ) );
+		$first_cookie = self::read_cookie( 'kwc_first_campaign' );
+		$last_cookie = self::read_cookie( 'kwc_last_campaign' );
+		$first = self::clean_campaign( $first_cookie );
+		$last  = self::clean_campaign( $last_cookie );
 		$path  = self::clean_path( self::read_string( $_SERVER, 'REQUEST_URI' ) );
 		$referrer = self::clean_external_referrer( self::read_string( $_SERVER, 'HTTP_REFERER' ) );
 
@@ -65,6 +79,9 @@ class KWC_Attribution {
 			$entry_path     = $path;
 			$entry_referrer = $referrer;
 		}
+		$context['entry'] = null !== $entry_path || null !== $entry_referrer ? 'received' : ( isset( $_COOKIE['kwc_entry'] ) ? 'invalid' : 'unavailable' );
+		$context['first_campaign'] = $first ? 'received' : ( isset( $_COOKIE['kwc_first_campaign'] ) ? 'invalid' : 'unavailable' );
+		$context['last_campaign'] = $last ? 'received' : ( isset( $_COOKIE['kwc_last_campaign'] ) ? 'invalid' : 'unavailable' );
 
 		return array_merge(
 			array(
@@ -72,9 +89,24 @@ class KWC_Attribution {
 				'entry_referrer' => $entry_referrer,
 				'first_campaign' => $first ? ( wp_json_encode( $first ) ?: null ) : null,
 				'last_campaign'  => $last ? ( wp_json_encode( $last ) ?: null ) : null,
+				'capture_context' => wp_json_encode( $context ) ?: null,
 			),
-			self::detect_device( self::read_string( $_SERVER, 'HTTP_USER_AGENT' ) )
+			$device
 		);
+	}
+
+	/**
+	 * Record that some metadata could not be persisted without changing the technical values.
+	 */
+	public static function mark_partial( array $snapshot ): array {
+		if ( ! empty( $snapshot['capture_context'] ) ) {
+			$context = json_decode( $snapshot['capture_context'], true );
+			if ( is_array( $context ) ) {
+				$context['storage'] = 'partial';
+				$snapshot['capture_context'] = wp_json_encode( $context ) ?: null;
+			}
+		}
+		return $snapshot;
 	}
 
 	/**

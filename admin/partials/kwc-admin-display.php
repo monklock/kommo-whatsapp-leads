@@ -74,12 +74,18 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 	<?php if ( ! $schema_ready ) : ?>
 		<div class="notice notice-error inline"><p><?php esc_html_e( 'Обновление структуры базы не завершено. Сообщите администратору сайта. Отчёт продолжает показывать доступные данные.', 'kommo-whatsapp-conversions' ); ?></p></div>
 	<?php endif; ?>
+	<?php if ( ! empty( $statistics_errors ) ) : ?>
+		<div class="notice notice-error inline">
+			<p><?php esc_html_e( 'При расчёте статистики произошла ошибка базы данных. Доступные показатели восстановлены отдельными запросами.', 'kommo-whatsapp-conversions' ); ?></p>
+			<?php foreach ( $statistics_errors as $statistics_error ) : ?><p><?php echo esc_html( $statistics_error ); ?></p><?php endforeach; ?>
+		</div>
+	<?php endif; ?>
 	<section class="kwc-metrics" aria-label="<?php esc_attr_e( 'Показатели за выбранный период', 'kommo-whatsapp-conversions' ); ?>">
 		<?php foreach ( $cards as list( $key, $label, $icon, $color ) ) : ?>
 			<article class="kwc-metric kwc-tone--<?php echo esc_attr( $color ); ?>">
 				<div class="kwc-metric-icon"><svg class="kwc-icon" aria-hidden="true" focusable="false"><use href="#kwc-icon-<?php echo esc_attr( $icon ); ?>"/></svg></div>
 				<div class="kwc-metric-content">
-					<strong class="kwc-metric-number"><?php echo esc_html( number_format_i18n( $metrics[$key] ?? 0, 'conversion_rate' === $key ? 2 : 0 ) ); ?><?php echo 'conversion_rate' === $key ? '%' : ''; ?></strong>
+					<strong class="kwc-metric-number"><?php echo isset( $metrics[$key] ) ? esc_html( number_format_i18n( $metrics[$key], 'conversion_rate' === $key ? 2 : 0 ) . ( 'conversion_rate' === $key ? '%' : '' ) ) : '—'; ?></strong>
 					<div class="kwc-metric-label"><?php echo esc_html( $label ); ?></div>
 					<?php if ( ! empty( $series[$key] ) ) : ?>
 						<canvas class="kwc-sparkline" data-kwc-series="<?php echo esc_attr( wp_json_encode( array_values( $series[$key] ) ) ); ?>" data-kwc-chart="<?php echo 'ga4_sent' === $key ? 'bars' : 'line'; ?>" role="img" aria-label="<?php echo esc_attr( sprintf( __( '%s — динамика за последние 30 дней периода', 'kommo-whatsapp-conversions' ), $label ) ); ?>"></canvas>
@@ -91,7 +97,7 @@ $copy = static function ( string $value, string $label, ?string $preview = null 
 	<section class="kwc-quality-summary" aria-label="<?php esc_attr_e( 'Оценка подтверждённых обращений', 'kommo-whatsapp-conversions' ); ?>">
 		<h2><?php esc_html_e( 'Качество обращений', 'kommo-whatsapp-conversions' ); ?></h2>
 		<?php foreach ( array( 'qualified', 'irrelevant', 'unchecked' ) as $quality ) : ?>
-			<div class="kwc-quality-item"><?php $badge( $quality, $quality_labels ); ?><strong><?php echo esc_html( number_format_i18n( $metrics[$quality] ?? 0 ) ); ?></strong></div>
+			<div class="kwc-quality-item"><?php $badge( $quality, $quality_labels ); ?><strong><?php echo isset( $metrics[$quality] ) ? esc_html( number_format_i18n( $metrics[$quality] ) ) : '—'; ?></strong></div>
 		<?php endforeach; ?>
 	</section>
 	<section class="kwc-panel kwc-search-panel" aria-label="<?php esc_attr_e( 'Поиск по коду WhatsApp', 'kommo-whatsapp-conversions' ); ?>">

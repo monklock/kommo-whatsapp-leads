@@ -3,7 +3,7 @@ Contributors: monklock
 Tags: kommo, whatsapp, conversions, ga4, woocommerce
 Requires at least: 6.0
 Requires PHP: 8.0
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -47,6 +47,12 @@ The plugin does not store message text, phone numbers, raw webhook payloads, or 
 The first release does not support WhatsApp calls, Kommo OAuth, Meta webhooks, Google Ads API, or automatic retries for failed GA4 deliveries. Converted records remain in the database after deactivation and uninstall.
 
 == Changelog ==
+
+= 1.1.1 =
+* Verify the installed database schema before reporting and recover incomplete additive upgrades.
+* Recover available counters independently and display a diagnostic when statistics queries fail.
+* Capture device, browser and OS from each click request independently of marketing cookie consent, without retaining the full User-Agent.
+* Record capture context for new intents and show reasons for missing fields in the lead details.
 
 = 1.1.0 =
 * Search historical intents by attention code, filter and paginate all clicks, and export the complete filtered report as CSV.

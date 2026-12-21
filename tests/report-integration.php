@@ -12,7 +12,8 @@ define( 'ABSPATH', dirname( __DIR__, 4 ) . '/' );
 define( 'WPINC', 'wp-includes' );
 define( 'WP_DEBUG', false );
 define( 'WP_CONTENT_DIR', ABSPATH . 'wp-content' );
-define( 'KWC_DB_VERSION', '1.1.0' );
+define( 'KWC_DB_VERSION', '1.1.1' );
+define( 'KWC_PHONE_NUMBER', '541234567890' );
 define( 'DB_CHARSET', 'utf8mb4' );
 define( 'DB_COLLATE', '' );
 define( 'KWC_KOMMO_WEBHOOK_SECRET', str_repeat( 'test-', 12 ) );
@@ -36,6 +37,7 @@ function sanitize_key( $value ) { return preg_replace( '/[^a-z0-9_\-]/', '', str
 function wp_unslash( $value ) { return stripslashes( $value ); }
 function wp_debug_backtrace_summary() { return ''; }
 function is_multisite() { return false; }
+function is_admin() { return true; }
 function absint( $value ) { return abs( (int) $value ); }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
 function mbstring_binary_safe_encoding( $reset = false ) {}
@@ -56,6 +58,16 @@ function check_admin_referer( $action ) { if ( 'valid-' . $action !== ( $_POST['
 function esc_html__( $value, $domain = '' ) { return $value; }
 function admin_url( $path ) { return 'https://fixture.local/wp-admin/' . $path; }
 function wp_safe_redirect( $url ) { throw new KWC_Test_Redirect( $url ); }
+function wp_has_consent( $category ) { global $test_marketing_consent; return $test_marketing_consent; }
+function wp_parse_url( $url, $component = -1 ) { return parse_url( $url, $component ); }
+function home_url( $path ) { return 'https://fixture.local' . $path; }
+function esc_url_raw( $url, $protocols = array() ) { return $url; }
+function wp_get_referer() { return $_SERVER['HTTP_REFERER'] ?? false; }
+function is_page( $slug ) { return 'go-whatsapp' === $slug; }
+function get_queried_object() { return new WP_Post(); }
+function nocache_headers() {}
+
+class WP_Post { public string $post_status = 'publish'; }
 
 class KWC_Test_Redirect extends RuntimeException {}
 
@@ -77,6 +89,7 @@ function check( bool $condition, string $message ): void {
 }
 
 require dirname( __DIR__ ) . '/includes/class-kwc-activator.php';
+require dirname( __DIR__ ) . '/includes/class-kwc-attribution.php';
 require dirname( __DIR__ ) . '/admin/class-kwc-report.php';
 require dirname( __DIR__ ) . '/admin/class-kwc-csv.php';
 require dirname( __DIR__ ) . '/admin/class-kwc-admin.php';
@@ -123,6 +136,10 @@ try {
 	$legacy_sort = new KWC_Report( array( 'sort' => 'lead_quality', 'direction' => 'asc' ) );
 	check( $legacy_sort->page()['leads'][0]['quality'] === 'unchecked', 'Quality sorting failed on legacy schema.' );
 	$index_names = array_unique( array_column( $wpdb->get_results( "SHOW INDEX FROM {$table}", ARRAY_A ), 'Key_name' ) );
+	// Simulate restoring an older table while the plugin schema option remains current.
+	$test_options['kwc_db_version'] = KWC_DB_VERSION;
+	$stale_schema = new KWC_Report( array() );
+	check( ! $stale_schema->schema_ready() && $stale_schema->metrics()['intents'] === $stale_schema->page()['total'], 'Statistics returned zeros despite existing rows.' );
 	KWC_Activator::maybe_upgrade();
 	check( KWC_Activator::schema_ready(), 'Migration did not complete.' );
 	check( $before === $wpdb->get_results( "SELECT {$columns} FROM {$table} ORDER BY id", ARRAY_A ), 'Historical data changed.' );
@@ -134,10 +151,28 @@ try {
 	$report = new KWC_Report( $filter );
 	$page = $report->page();
 	check( $page['total'] === 55 && count( $page['leads'] ) === 50 && $page['total_pages'] === 2, 'Local date boundaries or page size incorrect.' );
+	$metrics = $report->metrics();
+	check( $metrics['intents'] === 55 && $metrics['converted'] === 18 && $metrics['unique_senders'] === 1 && $metrics['ga4_sent'] === 18, 'Incorrect report metrics: ' . json_encode( $metrics ) . ' DB error: ' . $wpdb->last_error );
+	$series = $report->series();
+	check( $series['intents'] === array( 55 ) && $series['converted'] === array( 18 ), 'Incorrect daily series: ' . json_encode( $series ) . ' DB error: ' . $wpdb->last_error );
+	$fail_statistics = static function ( $query ) use ( $table ) {
+		return str_contains( $query, 'COUNT(*) AS intents' ) ? "SELECT nonexistent_statistics_column FROM {$table}" : $query;
+	};
+	add_filter( 'query', $fail_statistics );
+	$previous_suppression = $wpdb->suppress_errors();
+	try {
+		$failed_report = new KWC_Report( $filter );
+		$failed_metrics = $failed_report->metrics();
+		check( $failed_metrics['intents'] === 55 && $failed_metrics['converted'] === 18 && $failed_metrics['unique_senders'] === 1 && $failed_metrics['ga4_sent'] === 18 && empty( $failed_report->series() ) && count( $failed_report->statistics_errors() ) > 0, 'Statistics recovery failed or hid the query error.' );
+	} finally {
+		remove_filter( 'query', $fail_statistics );
+		$wpdb->suppress_errors( $previous_suppression );
+	}
 	$second = ( new KWC_Report( $filter + array( 'paged' => 2 ) ) )->page();
 	check( count( $second['leads'] ) === 5, 'Second page incorrect.' );
 	$old = $report->search( '00000000' )['lead'];
 	check( $old['gclid'] === 'Full-GCLID-0' && $old['created_at_display'] === '2026-09-29 23:59:59-03:00', 'Historical code or date incorrect.' );
+	check( null === $old['capture_context'], 'Historical capture context must not be invented.' );
 	check( $report->search( 'KWC-00000000' )['lead']['id'] === $old['id'], 'Prefixed code lookup failed.' );
 	check( $report->search( 'INVALID' )['error'] === 'invalid' && $report->search( 'ZZZZZZZZ' )['error'] === 'missing', 'Search validation failed.' );
 	$export = iterator_to_array( $report->export_rows(), false );
@@ -270,18 +305,77 @@ try {
 	$bulk = $remove( $nonce + array( 'delete_selected' => '1', 'delete_ids' => array( $second_id, $third_id, $second_id ), 'delete_confirmed' => '1' ) );
 	check( '2' === $bulk['deleted_count'] && 'missing' === $report->search( 'NEWTEST2' )['error'] && 'missing' === $report->search( 'S0000000' )['error'], 'Bulk deletion failed.' );
 	check( $before_count - 3 === (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ), 'Deletion changed unselected records.' );
+
+	// Exercise the real redirect entry point with and without marketing consent.
+	$click = static function () use ( $report ): array {
+		try {
+			( new KWC_Public() )->handle_redirect();
+		} catch ( KWC_Test_Redirect $redirect ) {
+			parse_str( parse_url( $redirect->getMessage(), PHP_URL_QUERY ), $query );
+			$token = KWC_Kommo_Webhook::extract_token( $query['text'] );
+			return $report->search( $token )['lead'];
+		}
+		throw new RuntimeException( 'WhatsApp redirect did not occur.' );
+	};
+	$_GET = array( 'from' => 'footer' );
+	$_COOKIE = array(
+		'kwc_entry' => json_encode( array( 'landing_path' => '/landing/', 'referrer' => 'https://www.google.com/' ) ),
+		'kwc_first_campaign' => json_encode( array( 'captured_at' => gmdate( 'Y-m-d H:i:s' ), 'utm_source' => 'google', 'gclid' => 'first-click' ) ),
+		'kwc_last_campaign' => json_encode( array( 'captured_at' => gmdate( 'Y-m-d H:i:s' ), 'utm_source' => 'instagram', 'wbraid' => 'last-click' ) ),
+	);
+	$_SERVER['REQUEST_URI'] = '/go-whatsapp?from=footer';
+	$_SERVER['HTTP_REFERER'] = 'https://fixture.local/product/test/';
+	$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36';
+	$test_marketing_consent = false;
+	$denied = $click();
+	$context = json_decode( $denied['capture_context'], true );
+	check( $denied['device_type'] === 'mobile' && $denied['browser'] === 'Chrome' && $denied['os'] === 'Android', 'Technical device metadata was lost without marketing consent.' );
+	check( 'denied' === $context['marketing'] && 'present' === $context['user_agent'] && null === $denied['first_campaign'] && null === $denied['landing_path'], 'Denied marketing consent was not recorded or campaign cookies were used.' );
+	$test_marketing_consent = true;
+	$allowed = $click();
+	$context = json_decode( $allowed['capture_context'], true );
+	check( $allowed['device_type'] === 'mobile' && $allowed['browser'] === 'Chrome' && $allowed['os'] === 'Android' && $allowed['landing_path'] === '/landing/', 'Allowed click did not store technical and entry data.' );
+	check( 'allowed' === $context['marketing'] && 'received' === $context['entry'] && 'received' === $context['first_campaign'] && 'received' === $context['last_campaign'] && $allowed['first_campaign_data']['gclid'] === 'first-click' && $allowed['last_campaign_data']['wbraid'] === 'last-click', 'Campaign attribution or its reason metadata changed.' );
+	$fail_attribution = static function ( $query ) use ( $table ) {
+		return str_starts_with( $query, "INSERT INTO `{$table}`" ) && str_contains( $query, '`first_campaign`' ) ? "INSERT INTO {$table} (nonexistent_attribution_column) VALUES (1)" : $query;
+	};
+	add_filter( 'query', $fail_attribution );
+	try {
+		$partial = $click();
+		$context = json_decode( $partial['capture_context'], true );
+		check( $partial['device_type'] === 'mobile' && $partial['browser'] === 'Chrome' && $partial['os'] === 'Android' && 'partial' === $context['storage'] && null === $partial['first_campaign'], 'Fallback insert lost technical metadata or its diagnostic.' );
+	} finally {
+		remove_filter( 'query', $fail_attribution );
+	}
+	$_COOKIE = array();
+	unset( $_SERVER['HTTP_USER_AGENT'] );
+	$unavailable = $click();
+	$context = json_decode( $unavailable['capture_context'], true );
+	check( null === $unavailable['device_type'] && null === $unavailable['browser'] && null === $unavailable['os'] && 'missing' === $context['user_agent'] && 'unavailable' === $context['entry'] && 'unavailable' === $context['first_campaign'], 'Missing request facts were not recorded correctly.' );
+	$_COOKIE = array( 'kwc_entry' => 'invalid-json', 'kwc_first_campaign' => 'invalid-json', 'kwc_last_campaign' => json_encode( array( 'captured_at' => '2020-01-01 00:00:00', 'gclid' => 'old-click' ) ) );
+	$invalid = $click();
+	$context = json_decode( $invalid['capture_context'], true );
+	check( 'invalid' === $context['entry'] && 'invalid' === $context['first_campaign'] && 'invalid' === $context['last_campaign'], 'Invalid or expired cookies were not distinguished from absent cookies.' );
 	$old_prefix = $wpdb->prefix;
 	$wpdb->set_prefix( $old_prefix . 'fresh_' );
 	$fresh_table = $wpdb->prefix . 'kwc_intents';
 	try {
 		delete_option( 'kwc_db_version' );
 		KWC_Activator::create_table();
-		check( KWC_Activator::schema_ready() && in_array( 'lead_quality', $wpdb->get_col( "SHOW COLUMNS FROM {$fresh_table}" ), true ), 'Fresh installation failed.' );
+		check( KWC_Activator::schema_ready() && in_array( 'capture_context', $wpdb->get_col( "SHOW COLUMNS FROM {$fresh_table}" ), true ), 'Fresh installation failed.' );
+		// Recreate the 1.1.0 schema in this disposable table and verify an additive upgrade.
+		check( false !== $wpdb->query( "ALTER TABLE {$fresh_table} DROP COLUMN capture_context" ), 'Could not prepare 1.1.0 fixture.' );
+		check( false !== $wpdb->insert( $fresh_table, array( 'token' => 'KWC-OLDAT001', 'source' => 'footer', 'device_type' => 'desktop', 'browser' => 'Firefox', 'os' => 'Windows', 'created_at' => '2026-09-30 04:00:00', 'expires_at' => '2026-10-07 04:00:00', 'first_campaign' => '{"utm_source":"google"}' ) ), 'Could not prepare existing attribution fixture.' );
+		$old_attribution = $wpdb->get_row( "SELECT * FROM {$fresh_table}", ARRAY_A );
+		$test_options['kwc_db_version'] = '1.1.0';
+		KWC_Activator::maybe_upgrade();
+		$upgraded_attribution = $wpdb->get_row( "SELECT * FROM {$fresh_table}", ARRAY_A );
+		check( KWC_Activator::schema_ready() && null === $upgraded_attribution['capture_context'] && $old_attribution === array_intersect_key( $upgraded_attribution, $old_attribution ), 'Upgrade changed existing 1.1.0 attribution.' );
 	} finally {
 		$wpdb->query( "DROP TABLE IF EXISTS {$fresh_table}" );
 		$wpdb->set_prefix( $old_prefix );
 	}
-	echo "Migration, historical data, exact search, local date boundaries, pagination, sorting, quality, confirmed deletion, CSV, webhook and mock GA4 passed.\n";
+	echo "Migration, historical data, exact search, local date boundaries, pagination, sorting, quality, confirmed deletion, capture context, CSV, webhook and mock GA4 passed.\n";
 } finally {
 	$wpdb->query( "DROP TABLE IF EXISTS {$table}" );
 }
